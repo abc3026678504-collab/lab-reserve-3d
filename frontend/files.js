@@ -165,18 +165,58 @@ async function filesUserTask(item) {
 }
 
 
+const purgeButton = row => '<button class="danger" data-purge-id="' + esc(row.id) + '">永久删除</button>';
+const purgeCheckbox = row => '<input type="checkbox" data-purge-select="' + esc(row.id) + '" aria-label="选择 ' + esc(row.title || row.name) + '">';
+const purgeToolbar = () => '<div class="row"><label><input type="checkbox" id="purge-all" aria-label="全选当前列表">全选</label><button id="purge-selected" class="danger" disabled>永久删除所选（0）</button><span class="help">可单个删除或勾选批量删除，每批最多100项。</span></div>';
+
+function bindPermanentDeletion(kind, rows, reload) {
+  if (!rows.length) return;
+  const boxes = [...document.querySelectorAll('[data-purge-select]')];
+  const all = document.querySelector('#purge-all');
+  const batch = document.querySelector('#purge-selected');
+  const selectedRows = () => rows.filter(row => boxes.some(box => box.checked && box.dataset.purgeSelect === row.id));
+  const update = () => {
+    const count = selectedRows().length;
+    batch.disabled = count === 0;
+    batch.textContent = '永久删除所选（' + count + '）';
+    all.checked = count === rows.length;
+    all.indeterminate = count > 0 && count < rows.length;
+  };
+  for (const box of boxes) box.addEventListener('change', update);
+  all.addEventListener('change', () => { for (const box of boxes) box.checked = all.checked; update(); });
+  const remove = async selected => {
+    if (!selected.length || selected.length > 100) throw new Error('请选择1至100项后再删除');
+    const scope = kind === 'tasks'
+      ? '任务、发布文件、用户材料、历史版本、AI检查及审核记录将一并删除，无法在系统中恢复。'
+      : '这些文件将从本人回收站永久删除，无法恢复。已提交的历史版本仍保留。';
+    const names = selected.slice(0, 5).map(row => row.title || row.name).join('、');
+    const confirmation = window.prompt('即将永久删除' + selected.length + '项：' + names + (selected.length > 5 ? '等' : '') + '\n' + scope + '\n请输入“永久删除”确认，取消则不删除。');
+    if (confirmation === null) return;
+    if (confirmation !== '永久删除') throw new Error('确认文字不匹配，未删除任何内容');
+    await api(kind === 'tasks' ? '/tasks/purge' : '/recycle-bin/purge', {method: 'POST', json: {
+      confirmation, items: selected.map(row => ({id: row.id, expected_revision: kind === 'tasks' ? row.publication_revision : row.revision}))
+    }});
+    await reload();
+    notice('已永久删除' + selected.length + '项。');
+  };
+  bind('#purge-selected', () => remove(selectedRows()));
+  for (const row of rows) bind('[data-purge-id="' + row.id + '"]', () => remove([row]));
+}
+
+
 async function renderRecycleBin() {
   const files = await api('/recycle-bin');
   state.task = null;
   state.draft = null;
   shell('<div class="heading"><div><h1>回收站</h1><p class="muted">这里存放你主动删除的材料。恢复后会回到原任务；历史提交版本始终保留。</p></div></div>' +
-    '<section class="card">' + (files.length ? table(['文件', '所属任务', '删除时间', '操作'], files.map(file => [
+    '<section class="card">' + (files.length ? purgeToolbar() + table(['选择', '文件', '所属任务', '删除时间', '操作'], files.map(file => [purgeCheckbox(file),
       esc(file.name) + '<small> · ' + fileSize(file.size) + '</small>', esc(file.task_title),
       esc(file.deleted_at ? new Date(file.deleted_at).toLocaleString() : '历史删除记录'),
       '<div class="row"><button data-trash-download="' + file.id + '">下载</button>' +
-      '<button data-trash-restore="' + file.id + '" ' + (file.can_restore ? '' : 'disabled') + '>恢复到原任务</button></div>' +
+      '<button data-trash-restore="' + file.id + '" ' + (file.can_restore ? '' : 'disabled') + '>恢复到原任务</button>' + purgeButton(file) + '</div>' +
       (file.can_restore ? '' : '<small>任务未发布、已撤回或材料正在审核时，暂不能恢复。</small>')])) :
       '<p class="empty">回收站为空。</p>') + '</section>');
+  bindPermanentDeletion('files', files, () => recycleBin());
   document.querySelectorAll('[data-trash-download]').forEach(button => button.onclick = () =>
     download('/recycle-bin/' + button.dataset.trashDownload + '/download', files.find(f => f.id === button.dataset.trashDownload).name).catch(e => notice(e.message, true)));
   document.querySelectorAll('[data-trash-restore]').forEach(button => bind('[data-trash-restore="' + button.dataset.trashRestore + '"]', async () => {
@@ -191,8 +231,12 @@ async function renderRecycleBin() {
 async function renderDeletedTasks() {
   const tasks = await api('/tasks?archived=true');
   shell('<div class="heading"><div><h1>已删除任务</h1><p class="muted">这些任务已停止使用，所有用户都不能再打开或提交。恢复后需重新发布。</p></div></div>' +
-    '<section class="card">' + (tasks.length ? table(['任务', '操作'], tasks.map(task => [esc(task.title),
-      '<button data-restore-task="' + task.id + '">恢复任务</button>'])) : '<p>暂无已删除任务。</p>') + '</section>');
+    '<section class="card">' + (tasks.length ? purgeToolbar() + table(['选择', '任务', '操作'], tasks.map(task => [purgeCheckbox(task), esc(task.title),
+      '<div class="row"><button data-restore-task="' + task.id + '">恢复任务</button>' + purgeButton(task) + '</div>'])) : '<p>暂无已删除任务。</p>') + '</section>');
+  bindPermanentDeletion('tasks', tasks, async () => {
+    state.user = await api('/me');
+    await navigate(state.user.can_operate_tasks ? '/tasks/deleted' : '/tasks');
+  });
   for (const task of tasks) bind('[data-restore-task="' + task.id + '"]', async () => {
     await api('/tasks/' + task.id + '/restore', {method: 'POST', json: {expected_revision: task.publication_revision}});
     await navigate('/tasks/deleted');

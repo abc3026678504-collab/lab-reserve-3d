@@ -850,6 +850,8 @@ from .accounts import router as accounts_router
 app.include_router(accounts_router)
 from .files import router as files_router
 app.include_router(files_router)
+from .purge import router as purge_router
+app.include_router(purge_router)
 
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
