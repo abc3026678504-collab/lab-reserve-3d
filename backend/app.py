@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Request
 from fastapi.responses import Response, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from .db import connection, initialize, decode_task
 from .uploads import prepare_submission
@@ -46,7 +46,7 @@ def current_user(request: Request):
     token = request.headers.get("Authorization", "").removeprefix("Bearer ")
     with connection() as db:
         row = db.execute(
-            "SELECT users.id,users.role FROM sessions JOIN users ON users.id=sessions.user_id "
+            "SELECT users.id,users.role,users.display_name,users.group_name FROM sessions JOIN users ON users.id=sessions.user_id "
             "WHERE token=? AND expires>?", (token, time.time())).fetchone()
     if row is None:
         raise HTTPException(401, "请登录")
@@ -100,7 +100,8 @@ def login(body: Login):
             raise HTTPException(401, "账号或密码错误")
         token = secrets.token_urlsafe(32)
         db.execute("INSERT INTO sessions VALUES(?,?,?)", (token, row["id"], time.time() + 28800))
-    return {"token": token, "user": {"id": row["id"], "role": row["role"]}}
+    return {"token": token, "user": {"id": row["id"], "role": row["role"],
+                                    "display_name": row["display_name"], "group_name": row["group_name"]}}
 
 
 @app.get("/api/me")
@@ -243,23 +244,26 @@ async def submit(task_id: str, document: UploadFile = File(...),
         db.execute("BEGIN IMMEDIATE")
         task = task_for(db, task_id, user)
         data = prepare_submission(data, document.filename, task, user["id"])
-        old = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
-                         (task_id, user["id"])).fetchone()
-        if old and (old["status"] != "returned" or old["version"] != expected_version):
-            raise HTTPException(409, "提交状态或版本已变化，请刷新")
-        if not old and expected_version != 0:
-            raise HTTPException(409, "提交版本不匹配")
-        submission_id = old["id"] if old else secrets.token_hex(12)
-        version = expected_version + 1
-        if old:
-            db.execute("UPDATE submissions SET status='pending_initial',version=? WHERE id=?",
-                       (version, submission_id))
-        else:
-            db.execute("INSERT INTO submissions VALUES(?,?,?,'pending_initial',?)",
-                       (submission_id, task_id, user["id"], version))
-        db.execute("INSERT INTO versions VALUES(?,?,?,?)", (submission_id, version, data, now()))
-    return {"id": submission_id, "version": version, "status": "pending_initial"}
+        return persist_submission(db, task_id, user["id"], data, expected_version)
 
+
+def persist_submission(db, task_id, user_id, data, expected_version):
+    old = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
+                     (task_id, user_id)).fetchone()
+    if old and (old["status"] != "returned" or old["version"] != expected_version):
+        raise HTTPException(409, "提交状态或版本已变化，请刷新")
+    if not old and expected_version != 0:
+        raise HTTPException(409, "提交版本不匹配")
+    submission_id = old["id"] if old else secrets.token_hex(12)
+    version = expected_version + 1
+    if old:
+        db.execute("UPDATE submissions SET status='pending_initial',version=? WHERE id=?",
+                   (version, submission_id))
+    else:
+        db.execute("INSERT INTO submissions VALUES(?,?,?,'pending_initial',?)",
+                   (submission_id, task_id, user_id, version))
+    db.execute("INSERT INTO versions VALUES(?,?,?,?)", (submission_id, version, data, now()))
+    return {"id": submission_id, "version": version, "status": "pending_initial"}
 
 @app.get("/api/tasks/{task_id}/submissions")
 def submissions(task_id: str, user=Depends(current_user)):
@@ -281,6 +285,9 @@ def submission_detail(submission_id: str, user=Depends(current_user)):
                               (submission_id, item["version"])).fetchone()["document"]
         task = task_for(db, item["task_id"], user)
         item["issues"] = compare_fields(read_fields(document), mapped_values(task, item["student_id"]))
+        check = db.execute("SELECT result,created FROM ai_checks WHERE submission_id=? AND version=? "
+                           "ORDER BY id DESC LIMIT 1", (submission_id, item["version"])).fetchone()
+        item["ai_check"] = {"result": json.loads(check["result"]), "created": check["created"]} if check else None
     return item
 
 
@@ -465,20 +472,38 @@ def confirm_changes(task_id: str, body: ConfirmChanges, user=Depends(current_use
     return {"revision": body.expected_revision + 1}
 
 
+class ReviewAIRequest(AIRequest):
+    expected_version: int = Field(ge=1)
+
+
 @app.post("/api/submissions/{submission_id}/ai-check")
-async def ai_check(submission_id: str, body: AIRequest, user=Depends(current_user)):
+async def ai_check(submission_id: str, body: ReviewAIRequest, user=Depends(current_user)):
     from .ai import suggest
+    from .approval import approval_scope
     require(user, ["admin", "reviewer", "final_reviewer"])
     with connection() as db:
         item = submission_for(db, submission_id, user)
+        if item["version"] != body.expected_version:
+            raise HTTPException(409, "材料版本已变化，请重新打开材料")
         task = task_for(db, item["task_id"], user)
         document = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
                               (submission_id, item["version"])).fetchone()["document"]
+        snapshot = {"task_id": item["task_id"], "student_id": item["student_id"],
+                    "revision": item["version"], "document": document}
+        scope, expected = approval_scope(task, snapshot, item["student_id"], item["version"])
     actual = read_fields(document)
-    expected = mapped_values(task, item["student_id"])
     suggestion = await suggest(body.requirement, actual, expected)
+    with connection() as db:
+        latest = submission_for(db, submission_id, user)
+        latest_task = task_for(db, item["task_id"], user)
+        latest_document = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
+                                     (submission_id, latest["version"])).fetchone()["document"]
+        latest_snapshot = {**snapshot, "revision": latest["version"], "document": latest_document}
+        latest_scope, _ = approval_scope(latest_task, latest_snapshot, latest["student_id"], latest["version"])
+        if latest_scope != scope or latest["status"] != item["status"]:
+            raise HTTPException(409, "审查期间材料或管理员依据已变化，请重新审查")
     return {"version": item["version"], "issues": compare_fields(actual, expected),
-            "ai": suggestion}
+            "binding": scope, "ai": suggestion}
 
 
 @app.get("/api/tasks/{task_id}/generation-preview")
@@ -507,6 +532,111 @@ def draft_fields(task_id: str, user=Depends(current_user)):
             raise HTTPException(404, "尚未保存草稿")
     return {"fields": read_fields(row["document"]), "revision": row["revision"]}
 
+
+
+class AISubmit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=1)
+    expected_version: int = Field(default=0, ge=0)
+
+
+@app.post("/api/tasks/{task_id}/draft/ai-submit")
+async def ai_submit(task_id: str, body: AISubmit, user=Depends(current_user)):
+    from .ai import check_compliance
+    from .approval import approval_scope, approval_evidence
+    require(user, ["student"])
+    with connection() as db:
+        task = task_for(db, task_id, user)
+        draft = db.execute("SELECT * FROM drafts WHERE task_id=? AND student_id=?",
+                           (task_id, user["id"])).fetchone()
+        if draft is None or draft["revision"] != body.expected_revision:
+            raise HTTPException(409, "草稿已变化，请刷新后重新检查")
+        existing = db.execute("SELECT version,status FROM submissions WHERE task_id=? AND student_id=?",
+                              (task_id, user["id"])).fetchone()
+        if existing and (existing["status"] != "returned" or existing["version"] != body.expected_version):
+            raise HTTPException(409, "当前材料已提交或状态变化，请刷新")
+        if not existing and body.expected_version != 0:
+            raise HTTPException(409, "提交版本不匹配")
+        scope, expected = approval_scope(task, draft, user["id"], body.expected_version)
+    actual = read_fields(draft["document"])
+    differences = compare_fields(actual, expected)
+    request_id = secrets.token_hex(16)
+    template_labels = set(read_fields(task["template"]))
+    if set(actual) != template_labels:
+        result = {"available": True, "passed": False, "source": "rules",
+                  "summary": "材料字段与当前任务模板不一致，请确认上传了本任务的文件",
+                  "issues": [{"field": "材料模板", "message": "缺少字段：" +
+                              "、".join(sorted(template_labels - set(actual))) + "；额外字段：" +
+                              "、".join(sorted(set(actual) - template_labels))}]}
+    elif differences:
+        result = {"available": True, "passed": False, "source": "rules",
+                  "summary": "材料与管理员参考数据不一致，请修改后重新检查",
+                  "issues": [{"field": issue["field"], "message": "当前值：" +
+                              (issue["actual"] or "未填写") + "；参考值：" + issue["expected"]}
+                             for issue in differences]}
+    else:
+        evidence = approval_evidence(task, draft, scope, request_id)
+        result = await check_compliance(task["requirements"], actual, expected, evidence)
+    result["binding"] = scope
+    result["requestId"] = request_id
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        current_task = task_for(db, task_id, user)
+        latest = db.execute("SELECT * FROM drafts WHERE task_id=? AND student_id=?",
+                            (task_id, user["id"])).fetchone()
+        if latest is None or latest["revision"] != body.expected_revision:
+            raise HTTPException(409, "检查期间材料已修改，请对新版草稿重新检查")
+        current_scope, _ = approval_scope(current_task, latest, user["id"], body.expected_version)
+        if current_scope != scope:
+            raise HTTPException(409, "检查期间材料或管理员依据已变化，请刷新后重新检查")
+        current_submission = db.execute(
+            "SELECT version,status FROM submissions WHERE task_id=? AND student_id=?",
+            (task_id, user["id"])).fetchone()
+        if ((dict(current_submission) if current_submission else None)
+                != (dict(existing) if existing else None)):
+            raise HTTPException(409, "检查期间提交状态已变化，请刷新")
+        submitted = None
+        if result.get("available") and result.get("passed"):
+            submitted = persist_submission(db, task_id, user["id"], draft["document"], body.expected_version)
+        db.execute("INSERT INTO ai_checks(task_id,user_id,revision,result,submission_id,version,created) "
+                   "VALUES(?,?,?,?,?,?,?)",
+                   (task_id, user["id"], body.expected_revision, json.dumps(result, ensure_ascii=False),
+                    submitted["id"] if submitted else None, submitted["version"] if submitted else None, now()))
+    return {**result, "submitted": bool(submitted), "submission": submitted}
+
+
+@app.get("/api/tasks/{task_id}/draft/ai-result")
+def ai_result(task_id: str, user=Depends(current_user)):
+    from .approval import approval_scope
+    require(user, ["student"])
+    with connection() as db:
+        task = task_for(db, task_id, user)
+        row = db.execute("SELECT revision,result,created,submission_id,version FROM ai_checks WHERE task_id=? AND user_id=? "
+                         "ORDER BY id DESC LIMIT 1", (task_id, user["id"])).fetchone()
+        draft = db.execute("SELECT * FROM drafts WHERE task_id=? AND student_id=?",
+                           (task_id, user["id"])).fetchone()
+        if row is None or draft is None:
+            return None
+        binding = json.loads(row["result"]).get("binding")
+        if not binding:
+            return None  # Historical results without source fingerprints are not reusable.
+        try:
+            current_scope, _ = approval_scope(task, draft, user["id"], binding["submissionVersion"])
+        except ValueError:
+            return None
+        if current_scope != binding:
+            return None
+        if row["submission_id"]:
+            submitted = db.execute("SELECT version,status FROM submissions WHERE id=? AND task_id=? AND student_id=?",
+                                   (row["submission_id"], task_id, user["id"])).fetchone()
+            if not submitted or submitted["version"] != row["version"] or submitted["status"] == "returned":
+                return None
+    return {"revision": row["revision"], "created": row["created"],
+            "result": json.loads(row["result"])} if row else None
+
+
+from .accounts import router as accounts_router
+app.include_router(accounts_router)
 
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles

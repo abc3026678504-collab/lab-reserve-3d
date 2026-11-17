@@ -198,3 +198,35 @@ def apply_changes(data, changes, font_size=None):
     output = BytesIO()
     document.save(output)
     return output.getvalue()
+
+
+def document_evidence(data):
+    document = open_document(data)
+    normal = document.styles["Normal"]
+    result = []
+    for paragraph in paragraphs(document):
+        for element in paragraph._p.xpath(".//w:r"):
+            run = Run(element, paragraph)
+            if not run.text.strip():
+                continue
+            size = run.font.size or paragraph.style.font.size or normal.font.size
+            name = run.font.name or paragraph.style.font.name or normal.font.name
+            result.append({"text": run.text, "fontSize": size.pt if size else None,
+                           "fontName": name})
+    import hashlib
+    from lxml import etree
+    parts = []
+    with ZipFile(BytesIO(data)) as package:
+        for name in sorted(package.namelist()):
+            if not name.startswith("word/"):
+                continue
+            content = package.read(name)
+            if name.endswith(".xml"):
+                root = etree.fromstring(content, parser=etree.XMLParser(resolve_entities=False, no_network=True))
+                for node in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"):
+                    node.text = ""
+                content = etree.tostring(root, method="c14n")
+            parts.append(name.encode() + b"\0" + content)
+    signature = hashlib.sha256(b"\0".join(parts)).hexdigest()
+    return {"runs": result, "formatSignature": signature,
+            "formatNote": "null表示未解析属性；指纹仅辅助比较结构，不能替代明确排版要求的验证"}

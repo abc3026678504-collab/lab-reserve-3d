@@ -14,7 +14,7 @@ def create_user(username, role, password):
         raise ValueError("密码至少 8 位")
     initialize()
     with connection() as db:
-        db.execute("INSERT INTO users VALUES(?,?,?)", (username, role, password_hash(password)))
+        db.execute("INSERT INTO users(id,role,password) VALUES(?,?,?)", (username, role, password_hash(password)))
 
 
 def fixtures():

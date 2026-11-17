@@ -49,11 +49,20 @@ def initialize():
           document BLOB NOT NULL, revision INTEGER NOT NULL,
           reference BLOB, updated TEXT NOT NULL,
           PRIMARY KEY(task_id, student_id));
+        CREATE TABLE IF NOT EXISTS ai_checks (
+          id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id),
+          user_id TEXT NOT NULL REFERENCES users(id), revision INTEGER NOT NULL,
+          result TEXT NOT NULL, submission_id TEXT REFERENCES submissions(id),
+          version INTEGER, created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS reviews (
           id INTEGER PRIMARY KEY, submission_id TEXT NOT NULL REFERENCES submissions(id),
           version INTEGER NOT NULL, actor TEXT NOT NULL, stage TEXT NOT NULL,
           decision TEXT NOT NULL, opinion TEXT NOT NULL, created TEXT NOT NULL);
         """)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+        for name in ("display_name", "group_name"):
+            if name not in columns:
+                db.execute(f"ALTER TABLE users ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
 
 
 def decode_task(row):

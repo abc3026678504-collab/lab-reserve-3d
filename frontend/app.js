@@ -132,6 +132,13 @@ function shell(content) {
     content +
     "</main></div>";
   bind("#home", home);
+  if (state.user.role === "admin") {
+    const button = document.createElement("button");
+    button.id = "users";
+    button.textContent = "用户与班级/小组";
+    document.querySelector("aside #home").after(button);
+    bind("#users", userDirectory);
+  }
   bind("#logout", () => {
     state.token = null;
     state.user = null;
@@ -141,7 +148,8 @@ function shell(content) {
 }
 function login() {
   root.innerHTML =
-    '<div class="login"><section class="intro"><div>班审通 / 材料协作</div><h1>材料有序收齐，<br>每次修改有迹可循。</h1><p>从模板分发、个人填报到逐项审核，让材料处理更清晰。</p></section><form class="login-form" id="login"><div class="brand">欢迎回来</div><p class="muted">登录后进入你的材料工作台</p><label for="username">账号 / 用户编号</label><input id="username" autocomplete="username" required><label for="password">密码</label><input id="password" type="password" autocomplete="current-password" required><button class="primary">登录工作台</button><p class="help">账号由管理员统一配置，请使用分配给你的账号。</p></form></div>';
+    '<div class="login"><section class="intro"><div>班审通 / 材料协作</div><h1>材料有序收齐，<br>每次修改有迹可循。</h1><p>从模板分发、个人填报到逐项审核，让材料处理更清晰。</p></section><form class="login-form" id="login"><div class="brand">欢迎回来</div><p class="muted">登录后进入你的材料工作台</p><label for="username">账号 / 用户编号</label><input id="username" autocomplete="username" required><label for="password">密码</label><input id="password" type="password" autocomplete="current-password" required><button class="primary">登录工作台</button><p class="help">使用已有账号登录，或创建你的用户账号。</p><button id="show-register" type="button">注册新用户</button></form></div>';
+  bind("#show-register", registerPage);
   bind("#login", async () => {
     const result = await api("/login", {
       method: "POST",
@@ -346,6 +354,49 @@ async function userTask(item) {
       "</div></section></div></div>",
   );
   const base = "/tasks/" + state.task.id;
+  const aiButton = document.createElement("button");
+  aiButton.id = "ai-submit";
+  aiButton.className = "primary";
+  aiButton.textContent = "AI 检查并提交";
+  aiButton.disabled = !state.draft || !!locked;
+  document.querySelector("#submit").classList.remove("primary");
+  document.querySelector("#submit").textContent = "直接提交给管理员";
+  document.querySelector("#submit").after(aiButton);
+  const aiPanel = document.createElement("div");
+  aiPanel.id = "ai-submit-result";
+  document.querySelector("#check-result").after(aiPanel);
+  const scopeNote = document.createElement("p");
+  scopeNote.className = "muted";
+  scopeNote.textContent = `审批依据：本任务「${state.task.title}」发布的要求、模板及汇总表中本人的数据；检查已保存的草稿第 ${state.draft?.revision || 0} 版。个人参考附件仅用于修改建议。`;
+  aiPanel.before(scopeNote);
+  bind("#ai-submit", async () => {
+    if (document.querySelector("#document").files.length)
+      throw new Error("请先上传并保存选中的文件");
+    if (document.querySelector("#edit")?.dataset.dirty === "true")
+      throw new Error("请先保存字段修改，再检查草稿");
+    aiButton.textContent = "正在核对管理员要求…";
+    const checkedTaskId = state.task.id;
+    const checkedRevision = state.draft.revision;
+    try {
+      const result = await api(base + "/draft/ai-submit", {
+        method: "POST",
+        json: {
+          expected_revision: state.draft.revision,
+          expected_version: item?.version || 0,
+        },
+      });
+      if (state.task?.id !== checkedTaskId || state.draft?.revision !== checkedRevision) return;
+      if (result.submitted) {
+        await openTask(state.task.id);
+        notice("AI 检查通过，材料已提交管理端");
+      } else showAiResult(result);
+    } finally {
+      aiButton.textContent = "AI 检查并提交";
+    }
+  });
+  const lastAi = await api(base + "/draft/ai-result");
+  if (lastAi && lastAi.revision === state.draft?.revision)
+    showAiResult(lastAi.result);
   bind("#template-download", () =>
     download(base + "/template", "收集模板.docx"),
   );
@@ -408,6 +459,12 @@ async function userTask(item) {
         )
         .join("") +
       '</div><button class="actions">保存字段修改</button></form>';
+    document
+      .querySelector("#edit")
+      .addEventListener(
+        "input",
+        (event) => (event.currentTarget.dataset.dirty = "true"),
+      );
     bind("#edit", async () => {
       const changes = Object.fromEntries(
         keys
@@ -426,16 +483,20 @@ async function userTask(item) {
     });
   }
   bind("#suggest", async () => {
+    const target = document.querySelector("#suggestion");
     const data = await api(base + "/draft/suggest", {
       method: "POST",
       json: { requirement: document.querySelector("#requirement").value },
     });
+    if (!target.isConnected) return;
     if (!data.available) {
       document.querySelector("#suggestion").innerHTML =
         '<div class="note">' + esc(data.reason) + "</div>";
       return;
     }
     const before = await api(base + "/draft/fields");
+    if (!target.isConnected) return;
+    if (before.revision !== data.revision) throw new Error("草稿已变化，请重新获取修改建议");
     document.querySelector("#suggestion").innerHTML =
       '<div class="note">' +
       esc(data.explanation) +
@@ -514,6 +575,15 @@ function renderHistory(item, selector) {
 }
 async function managerTask(items) {
   const admin = state.user.role === "admin";
+  const directory = admin ? await api("/users") : [];
+  const groupsById = Object.fromEntries(
+    directory.map((user) => [user.id, user.group_name]),
+  );
+  const taskGroups = [
+    ...new Set(
+      state.task.roster.map((row) => groupsById[row["学号"]]).filter(Boolean),
+    ),
+  ].sort();
   const counts = {
     submitted: items.length,
     approved: items.filter((x) => x.status === "approved").length,
@@ -535,16 +605,47 @@ async function managerTask(items) {
       '<button id="export">导出审核汇总</button></div></div><div id="generation"></div></section><section class="card"><div class="row spread"><h2>材料收集与审核</h2><select id="filter" style="width:180px"><option value="">全部状态</option><option value="unsubmitted">未提交</option><option value="pending_initial">待初审</option><option value="pending_final">待终审</option><option value="returned">退回修改</option><option value="approved">已通过</option></select></div><div id="submission-list"></div></section><div id="review-panel"></div>',
   );
   const base = "/tasks/" + state.task.id;
+  if (admin) {
+    const select = document.createElement("select");
+    select.id = "task-group";
+    select.setAttribute("aria-label", "按班级/小组筛选材料");
+    select.style.width = "180px";
+    select.innerHTML =
+      '<option value="">全部班级/小组</option><option value="__unassigned">未填写</option>' +
+      taskGroups
+        .map(
+          (group) =>
+            '<option value="' + esc(group) + '">' + esc(group) + "</option>",
+        )
+        .join("");
+    document.querySelector("#filter").before(select);
+  }
   const list = () => {
+    const group = document.querySelector("#task-group")?.value || "";
     const filter = document.querySelector("#filter").value;
     const rows = state.task.roster
       .map((r) => ({ r, item: items.find((x) => x.student_id === r["学号"]) }))
-      .filter((x) => !filter || (x.item?.status || "unsubmitted") === filter);
+      .filter(
+        (x) =>
+          (!filter || (x.item?.status || "unsubmitted") === filter) &&
+          (!group ||
+            (group === "__unassigned"
+              ? !groupsById[x.r["学号"]]
+              : groupsById[x.r["学号"]] === group)),
+      );
     document.querySelector("#submission-list").innerHTML = table(
-      ["用户编号", "姓名", "状态", "版本", "操作"],
+      [
+        "用户编号",
+        "姓名",
+        ...(admin ? ["班级/小组"] : []),
+        "状态",
+        "版本",
+        "操作",
+      ],
       rows.map(({ r, item }) => [
         esc(r["用户编号"] || r["学号"]),
         esc(r["姓名"] || "—"),
+        ...(admin ? [esc(groupsById[r["学号"]] || "未填写")] : []),
         item ? tag(item.status) : tag("未提交"),
         item ? item.version : "—",
         item
@@ -562,6 +663,7 @@ async function managerTask(items) {
   };
   list();
   document.querySelector("#filter").addEventListener("change", list);
+  document.querySelector("#task-group")?.addEventListener("change", list);
   bind("#publish", async () => {
     await api(base + "/publish", { method: "POST" });
     await openTask(state.task.id);
@@ -589,8 +691,12 @@ async function managerTask(items) {
   bind("#generate", () => download(base + "/generate", "个人材料.zip", "POST"));
   bind("#export", () => download(base + "/export", "审核汇总.xlsx"));
 }
+let reviewRequest = 0;
 async function reviewPanel(id) {
+  const panel = document.querySelector("#review-panel");
+  const request = ++reviewRequest;
   const item = await api("/submissions/" + id);
+  if (!panel?.isConnected || request !== reviewRequest) return;
   const stage = state.user.role === "reviewer" ? "initial" : "final";
   const allowed =
     (state.user.role === "reviewer" || state.user.role === "final_reviewer") &&
@@ -600,6 +706,14 @@ async function reviewPanel(id) {
     esc(item.student_id) +
     "</h2>" +
     issues(item.issues) +
+    (item.ai_check
+      ? '<div class="note">提交前 AI 检查通过：' +
+        esc(item.ai_check.result.summary) +
+        (item.ai_check.result.binding ? '<p>核对文件指纹：' +
+          esc(item.ai_check.result.binding.documentSha256.slice(0, 12)) +
+          ' · 草稿第 ' + esc(item.ai_check.result.binding.draftRevision) + ' 版</p>' : '') +
+        "</div>"
+      : "") +
     '<form id="ai-review"><label for="review-requirement">补充审查要求</label><textarea id="review-requirement" required placeholder="输入需要 AI 辅助检查的具体要求"></textarea><button class="actions">辅助审查</button></form><div id="ai-result"></div><form id="review-form"><label for="opinion">审核意见</label><textarea id="opinion" placeholder="退回时请明确说明需要修改的内容"></textarea><div class="row actions"><button id="approve" class="primary" type="button" ' +
     (!allowed ? "disabled" : "") +
     '>审核通过</button><button id="return" class="danger" type="button" ' +
@@ -624,12 +738,15 @@ async function reviewPanel(id) {
       notice(decision === "return" ? "已退回，等待用户修改" : "审核已通过");
     });
   bind("#ai-review", async () => {
+    const target = document.querySelector("#ai-result");
     const result = await api("/submissions/" + id + "/ai-check", {
       method: "POST",
       json: {
         requirement: document.querySelector("#review-requirement").value,
+        expected_version: item.version,
       },
     });
+    if (!target.isConnected || result.version !== item.version) return;
     document.querySelector("#ai-result").innerHTML =
       '<div class="note">' +
       esc(result.ai.available ? result.ai.explanation : result.ai.reason) +
@@ -647,3 +764,111 @@ async function reviewPanel(id) {
     }
   } else login();
 })();
+
+function registerPage() {
+  root.innerHTML =
+    '<div class="login"><section class="intro"><div>班审通 / 材料协作</div><h1>加入你的班级或小组</h1><p>注册后，管理员可以按班级、小组组织材料收集。</p></section><form id="register" class="login-form"><div class="brand">注册用户账号</div><label for="reg-name">姓名</label><input id="reg-name" required maxlength="64" autocomplete="name"><label for="reg-id">用户编号 / 学号</label><input id="reg-id" required pattern="[A-Za-z0-9_.-]{1,64}" maxlength="64" autocomplete="username"><p class="help">请与管理员汇总表中的编号保持一致。</p><label for="reg-group">班级/小组</label><input id="reg-group" required maxlength="64" placeholder="例如：软工241 / 项目一组"><label for="reg-password">密码</label><input id="reg-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required><label for="reg-confirm">确认密码</label><input id="reg-confirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required><button class="primary">注册并登录</button><button id="back-login" type="button">已有账号，返回登录</button></form></div>';
+  bind("#back-login", login);
+  bind("#register", async () => {
+    const password = document.querySelector("#reg-password").value;
+    if (password !== document.querySelector("#reg-confirm").value)
+      throw new Error("两次密码不一致");
+    const body = {
+      username: document.querySelector("#reg-id").value.trim(),
+      display_name: document.querySelector("#reg-name").value.trim(),
+      group_name: document.querySelector("#reg-group").value.trim(),
+      password,
+    };
+    await api("/register", { method: "POST", json: body });
+    const session = await api("/login", {
+      method: "POST",
+      json: { username: body.username, password },
+    });
+    state.token = session.token;
+    state.user = session.user;
+    sessionStorage.setItem("token", session.token);
+    await home();
+    notice("注册成功，班级/小组信息已保存");
+  });
+}
+
+async function userDirectory() {
+  const users = await api("/users");
+  const groups = [
+    ...new Set(users.map((user) => user.group_name).filter(Boolean)),
+  ].sort();
+  shell(
+    '<div class="heading"><div><h1>用户与班级/小组</h1><p class="muted">按注册信息查找用户，核对任务名单。</p></div></div><section class="card"><div class="fields"><div><label for="user-group">班级/小组</label><select id="user-group"><option value="">全部班级/小组</option><option value="__unassigned">未填写</option>' +
+      groups
+        .map(
+          (group) =>
+            '<option value="' + esc(group) + '">' + esc(group) + "</option>",
+        )
+        .join("") +
+      '</select></div><div><label for="user-search">搜索用户</label><input id="user-search" placeholder="姓名或用户编号"></div></div><p id="user-count" class="help"></p><div id="user-list"></div><button id="download-users" class="actions">导出当前分组名单</button></section>',
+  );
+  let filtered = users;
+  function render() {
+    const group = document.querySelector("#user-group").value;
+    const search = document
+      .querySelector("#user-search")
+      .value.trim()
+      .toLowerCase();
+    filtered = users.filter(
+      (user) =>
+        (!group ||
+          (group === "__unassigned"
+            ? !user.group_name
+            : user.group_name === group)) &&
+        (user.id + " " + user.display_name).toLowerCase().includes(search),
+    );
+    document.querySelector("#user-count").textContent =
+      "共 " + filtered.length + " 位用户";
+    document.querySelector("#user-list").innerHTML = table(
+      ["用户编号", "姓名", "班级/小组"],
+      filtered.map((user) => [
+        esc(user.id),
+        esc(user.display_name || "未填写"),
+        esc(user.group_name || "未填写"),
+      ]),
+    );
+  }
+  document.querySelector("#user-group").addEventListener("change", render);
+  document.querySelector("#user-search").addEventListener("input", render);
+  bind("#download-users", async () => {
+    const group = document.querySelector("#user-group").value;
+    const query = new URLSearchParams({
+      group_name: group,
+      search: document.querySelector("#user-search").value.trim(),
+    });
+    await download("/users/export?" + query, "班级小组名单.xlsx");
+  });
+  render();
+}
+
+function showAiResult(result) {
+  const panel = document.querySelector("#ai-submit-result");
+  if (!panel || (result.binding && result.binding.taskId !== state.task?.id)) return;
+  const title = result.passed
+    ? "AI 检查通过"
+    : result.available
+      ? "AI 检查未通过，请修改"
+      : "AI 检查暂不可用";
+  panel.innerHTML =
+    '<div class="note"><strong>' +
+    esc(title) +
+    "</strong><p>" +
+    esc(result.summary || result.reason || "") +
+    "</p>" +
+    (result.binding ? '<p>已核对：' + esc(result.binding.taskTitle) +
+      ' · 用户 ' + esc(result.binding.userId) + ' · 草稿第 ' +
+      esc(result.binding.draftRevision) + ' 版 · 文件指纹 ' +
+      esc(result.binding.documentSha256.slice(0, 12)) + '</p>' : '') +
+    "</div>" +
+    (result.issues?.length
+      ? table(
+          ["检查项", "管理员要求", "修改意见"],
+          result.issues.map((issue) => [esc(issue.field), esc(issue.requirement_quote || "与本任务汇总数据一致"), esc(issue.message)]),
+        )
+      : "");
+}
