@@ -202,6 +202,7 @@ main {
   background: #e7f3ea;
   color: #2d7450;
 }
+.pending_admin,
 .pending_initial,
 .pending_final {
   background: #f7f0de;
@@ -319,6 +320,9 @@ td {
 }
 a {
   color: #376a50;
+}
+.fields[hidden] {
+  display: none;
 }
 .fields {
   display: grid;

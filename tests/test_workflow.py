@@ -46,6 +46,11 @@ def setup(tmp_path, monkeypatch):
             files={"template": ("template.docx", template), "roster": ("roster.xlsx", output.getvalue())})
         assert response.status_code == 201, response.text
         task_id = response.json()["id"]
+        assert client.get(f"/api/tasks/{task_id}", headers=headers["admin"]).json()["review_mode"] == "admin"
+        configured = client.put(f"/api/tasks/{task_id}/review-config", headers=headers["admin"],
+                                json={"mode": "two_stage", "initial_reviewer_id": "first",
+                                      "final_reviewer_id": "last", "expected_revision": 0})
+        assert configured.status_code == 200, configured.text
         assert client.post(f"/api/tasks/{task_id}/publish", headers=headers["admin"]).status_code == 200
         yield client, headers, task_id, template
 
@@ -62,7 +67,7 @@ def test_lifecycle_permissions_and_versions(setup):
     assert client.post(f"/api/tasks/{task_id}/generate", headers=headers["001"]).status_code == 403
     detail = client.get(f"/api/submissions/{sid}", headers=headers["001"]).json()
     assert detail["issues"][0]["field"] == "综测成绩"
-    decision = {"expected_version": 1, "stage": "initial", "decision": "return", "opinion": "修正成绩"}
+    decision = {"expected_version": 1, "expected_review_revision": 1, "stage": "initial", "decision": "return", "opinion": "修正成绩"}
     assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["001"], json=decision).status_code == 403
     assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["first"], json=decision).status_code == 200
     assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["first"], json=decision).status_code == 409
@@ -73,7 +78,7 @@ def test_lifecycle_permissions_and_versions(setup):
         data={"expected_version": 1}, files={"document": ("student.docx", doc)}).status_code == 409
     for stage, reviewer in [("initial", "first"), ("final", "last")]:
         response = client.post(f"/api/submissions/{sid}/reviews", headers=headers[reviewer],
-            json={"expected_version": 2, "stage": stage, "decision": "approve"})
+            json={"expected_version": 2, "expected_review_revision": 1, "stage": stage, "decision": "approve"})
         assert response.status_code == 200, response.text
     detail = client.get(f"/api/submissions/{sid}", headers=headers["001"]).json()
     assert detail["status"] == "approved"
@@ -112,7 +117,7 @@ def test_draft_revision_and_reference(setup):
 
 def test_ai_unconfigured_and_confirmation(setup, monkeypatch):
     client, headers, task_id, template = setup
-    monkeypatch.delenv("BANSHEN_AI_KEY", raising=False)
+    monkeypatch.setenv("BANSHEN_AI_KEY", "")
     doc = fill_template(template, {"学号": "001", "姓名": "示例甲", "综测成绩": "80"})
     endpoint = f"/api/tasks/{task_id}/draft"
     client.put(endpoint, headers=headers["001"], files={"document": ("a.docx", doc)})
@@ -130,7 +135,7 @@ def test_final_cannot_skip_initial(setup):
     doc = fill_template(template, {"学号": "001", "姓名": "示例甲", "综测成绩": "80"})
     sid = client.post(f"/api/tasks/{task_id}/submissions", headers=headers["001"],
                       files={"document": ("a.docx", doc)}).json()["id"]
-    decision = {"expected_version": 1, "stage": "final", "decision": "approve"}
+    decision = {"expected_version": 1, "expected_review_revision": 1, "stage": "final", "decision": "approve"}
     assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["last"], json=decision).status_code == 409
     assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["first"], json=decision).status_code == 403
 
@@ -276,7 +281,7 @@ def test_ai_approval_separates_tasks_users_and_personal_references(setup, monkey
     personal = fill_template(template, {**correct, "姓名": "PERSONAL_REFERENCE_SENTINEL"})
     client.put(base + "/reference", headers=headers["001"], files={"reference": ("mine.docx", personal)})
     with db.connection() as connection:
-        connection.execute("INSERT INTO tasks SELECT 'other-task',title,'OTHER_REQUIREMENTS',owner,template,"
+        connection.execute("INSERT INTO tasks(id,title,requirements,owner,template,mapping,roster,published) SELECT 'other-task',title,'OTHER_REQUIREMENTS',owner,template,"
                            "mapping,roster,published FROM tasks WHERE id=?", (task_id,))
         connection.execute("INSERT INTO drafts(task_id,student_id,document,revision,updated) VALUES(?,?,?,?,?)",
                            ("other-task", "001", personal, 1, "now"))
@@ -365,3 +370,154 @@ def test_admin_ai_checks_exact_displayed_version(setup, monkeypatch, stale):
     if not stale:
         assert response.json()["binding"]["taskId"] == task_id
         assert response.json()["binding"]["userId"] == "001"
+
+
+def submit_for_review(client, headers, task_id, template):
+    doc = fill_template(template, {"学号": "001", "姓名": "示例甲", "综测成绩": "89.5"})
+    response = client.post(f"/api/tasks/{task_id}/submissions", headers=headers["001"],
+                           files={"document": ("mine.docx", doc)})
+    assert response.status_code == 200
+    return response.json()["id"]
+
+
+def test_admin_takes_over_pending_final_and_preserves_history(setup):
+    client, headers, task_id, template = setup
+    sid = submit_for_review(client, headers, task_id, template)
+    endpoint = f"/api/submissions/{sid}/reviews"
+    decision = {"expected_version": 1, "expected_review_revision": 1, "stage": "initial", "decision": "approve"}
+    assert client.post(endpoint, headers=headers["first"], json=decision).json()["status"] == "pending_final"
+    config = {"mode": "admin", "expected_revision": 1}
+    assert client.put(f"/api/tasks/{task_id}/review-config", headers=headers["admin"], json=config).status_code == 200
+    detail = client.get(f"/api/submissions/{sid}", headers=headers["admin"]).json()
+    assert detail["status"] == "pending_admin" and detail["version"] == 1
+    assert len(detail["reviews"]) == 1 and detail["allowed_review_stage"] == "admin"
+    assert client.get(f"/api/submissions/{sid}", headers=headers["last"]).status_code == 403
+    decision.update(stage="admin", expected_review_revision=2)
+    assert client.post(endpoint, headers=headers["admin"], json=decision).json()["status"] == "approved"
+    assert client.post(endpoint, headers=headers["admin"], json=decision).status_code == 409
+    with db.connection() as connection:
+        assert connection.execute("SELECT count(*) FROM review_config_history WHERE task_id=?", (task_id,)).fetchone()[0] == 2
+        assert connection.execute("SELECT count(*) FROM reviews WHERE submission_id=?", (sid,)).fetchone()[0] == 2
+
+
+def test_admin_return_resubmit_single_stage(setup):
+    client, headers, task_id, template = setup
+    base = f"/api/tasks/{task_id}"
+    assert client.put(base + "/review-config", headers=headers["admin"],
+                      json={"mode": "admin", "expected_revision": 1}).status_code == 200
+    sid = submit_for_review(client, headers, task_id, template)
+    endpoint = f"/api/submissions/{sid}/reviews"
+    decision = {"expected_version": 1, "expected_review_revision": 2, "stage": "admin", "decision": "return"}
+    assert client.post(endpoint, headers=headers["admin"], json=decision).status_code == 422
+    decision["opinion"] = "请补充"
+    assert client.post(endpoint, headers=headers["admin"], json=decision).json()["status"] == "returned"
+    doc = fill_template(template, {"学号": "001", "姓名": "示例甲", "综测成绩": "89.5"})
+    result = client.post(base + "/submissions", headers=headers["001"], data={"expected_version": 1},
+                         files={"document": ("mine.docx", doc)})
+    assert result.json()["status"] == "pending_admin" and result.json()["version"] == 2
+    decision.update(expected_version=2, decision="approve")
+    assert client.post(endpoint, headers=headers["admin"], json=decision).json()["status"] == "approved"
+    assert len(client.get(f"/api/submissions/{sid}", headers=headers["admin"]).json()["versions"]) == 2
+
+
+@pytest.mark.parametrize("initial,final", [("first", "first"), ("missing", "last"), ("001", "last"), (None, "last")])
+def test_invalid_review_assignments_do_not_change_config(setup, initial, final):
+    client, headers, task_id, _ = setup
+    base = f"/api/tasks/{task_id}"
+    result = client.put(base + "/review-config", headers=headers["admin"],
+                        json={"mode": "two_stage", "initial_reviewer_id": initial,
+                              "final_reviewer_id": final, "expected_revision": 1})
+    assert result.status_code == 422
+    assert client.get(base, headers=headers["admin"]).json()["review_revision"] == 1
+
+
+def test_task_scoped_assignment_to_registered_user_and_revocation(setup):
+    client, headers, task_id, template = setup
+    assert client.post("/api/register", json={"username": "helper", "display_name": "协助审核",
+                        "group_name": "办公室", "password": "helper-password"}).status_code == 201
+    token = client.post("/api/login", json={"username": "helper", "password": "helper-password"}).json()["token"]
+    helper = {"Authorization": "Bearer " + token}
+    sid = submit_for_review(client, headers, task_id, template)
+    base = f"/api/tasks/{task_id}"
+    assert client.get(base, headers=helper).status_code == 404
+    assert client.get("/api/tasks", headers=helper).json() == []
+    config = {"mode": "two_stage", "initial_reviewer_id": "helper", "final_reviewer_id": "last", "expected_revision": 1}
+    assert client.put(base + "/review-config", headers=headers["001"], json=config).status_code == 403
+    assert client.put(base + "/review-config", headers=headers["admin"], json=config).status_code == 200
+    assert client.put(base + "/review-config", headers=headers["admin"], json=config).status_code == 409
+    assert client.get(base, headers=helper).json()["can_inspect"] is True
+    assert client.get(base + "/export", headers=helper).status_code == 200
+    assert client.get(base + "/reviewers", headers=helper).status_code == 403
+    assert client.post(base + "/publish", headers=helper).status_code == 403
+    assert client.get(base, headers=headers["first"]).status_code == 403
+    assert client.get("/api/tasks", headers=headers["first"]).json() == []
+    decision = {"expected_version": 1, "expected_review_revision": 2, "stage": "initial", "decision": "approve"}
+    assert client.post(f"/api/submissions/{sid}/reviews", headers=helper, json=decision).json()["status"] == "pending_final"
+    assert client.post(f"/api/submissions/{sid}/reviews", headers=helper,
+                       json={**decision, "stage": "final"}).status_code == 403
+    assert client.put(base + "/review-config", headers=headers["admin"],
+                      json={"mode": "admin", "expected_revision": 2}).status_code == 200
+    assert client.get(f"/api/submissions/{sid}/versions/1", headers=helper).status_code == 404
+
+
+def test_ai_submit_uses_admin_mode_and_rejects_config_changed_during_check(setup, monkeypatch):
+    from backend import ai
+    client, headers, task_id, template = setup
+    base = f"/api/tasks/{task_id}"
+    client.put(base + "/review-config", headers=headers["admin"], json={"mode": "admin", "expected_revision": 1})
+    doc = fill_template(template, {"学号": "001", "姓名": "示例甲", "综测成绩": "89.5"})
+    client.put(base + "/draft", headers=headers["001"], files={"document": ("mine.docx", doc)})
+    async def changing(*args):
+        with db.connection() as connection:
+            connection.execute("UPDATE tasks SET review_revision=review_revision+1 WHERE id=?", (task_id,))
+        return {"available": True, "passed": True, "issues": []}
+    monkeypatch.setattr(ai, "check_compliance", changing)
+    assert client.post(base + "/draft/ai-submit", headers=headers["001"], json={"expected_revision": 1}).status_code == 409
+    async def passing(*args):
+        return {"available": True, "passed": True, "issues": []}
+    monkeypatch.setattr(ai, "check_compliance", passing)
+    result = client.post(base + "/draft/ai-submit", headers=headers["001"], json={"expected_revision": 1})
+    assert result.json()["submission"]["status"] == "pending_admin"
+
+
+def test_legacy_review_migration_preserves_completed_records(tmp_path, monkeypatch):
+    import sqlite3
+    monkeypatch.setattr(db, "DATA_DIR", tmp_path)
+    with sqlite3.connect(tmp_path / "app.sqlite") as connection:
+        connection.executescript("""
+          CREATE TABLE users(id TEXT PRIMARY KEY,role TEXT NOT NULL,password TEXT NOT NULL);
+          INSERT INTO users VALUES('admin','admin','hash');
+          CREATE TABLE tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,requirements TEXT NOT NULL,
+            owner TEXT NOT NULL,template BLOB NOT NULL,mapping TEXT NOT NULL,roster TEXT NOT NULL,published INTEGER NOT NULL);
+          INSERT INTO tasks VALUES('legacy','旧任务','','admin',X'00','{}','[]',1);
+          CREATE TABLE submissions(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,student_id TEXT NOT NULL,
+            status TEXT NOT NULL,version INTEGER NOT NULL,UNIQUE(task_id,student_id));
+          INSERT INTO submissions VALUES('pending','legacy','one','pending_final',2);
+          INSERT INTO submissions VALUES('done','legacy','two','approved',1);
+        """)
+    db.initialize()
+    with db.connection() as connection:
+        assert connection.execute("SELECT review_mode FROM tasks").fetchone()[0] == "admin"
+        assert connection.execute("SELECT status FROM submissions WHERE id='pending'").fetchone()[0] == "pending_admin"
+        assert connection.execute("SELECT status FROM submissions WHERE id='done'").fetchone()[0] == "approved"
+        connection.execute("UPDATE submissions SET status='pending_final' WHERE id='pending'")
+    db.initialize()
+    with db.connection() as connection:
+        assert connection.execute("SELECT status FROM submissions WHERE id='pending'").fetchone()[0] == "pending_final"
+
+
+def test_switch_to_two_stage_starts_pending_review_and_blocks_stale_action(setup):
+    client, headers, task_id, template = setup
+    base = f"/api/tasks/{task_id}"
+    client.put(base + "/review-config", headers=headers["admin"], json={"mode": "admin", "expected_revision": 1})
+    sid = submit_for_review(client, headers, task_id, template)
+    config = {"mode": "two_stage", "initial_reviewer_id": "first", "final_reviewer_id": "last", "expected_revision": 2}
+    assert client.put(base + "/review-config", headers=headers["admin"], json=config).status_code == 200
+    detail = client.get(f"/api/submissions/{sid}", headers=headers["first"]).json()
+    assert detail["status"] == "pending_initial" and detail["review_revision"] == 3
+    decision = {"stage": "initial", "decision": "approve", "expected_version": 1, "expected_review_revision": 1}
+    assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["first"], json=decision).status_code == 409
+    decision["expected_review_revision"] = 3
+    assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["first"], json=decision).json()["status"] == "pending_final"
+    config.update(initial_reviewer_id="last", final_reviewer_id="first", expected_revision=3)
+    assert client.put(base + "/review-config", headers=headers["admin"], json=config).status_code == 422

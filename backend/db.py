@@ -58,11 +58,24 @@ def initialize():
           id INTEGER PRIMARY KEY, submission_id TEXT NOT NULL REFERENCES submissions(id),
           version INTEGER NOT NULL, actor TEXT NOT NULL, stage TEXT NOT NULL,
           decision TEXT NOT NULL, opinion TEXT NOT NULL, created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS review_config_history (
+          id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id),
+          actor TEXT NOT NULL, previous TEXT NOT NULL, current TEXT NOT NULL, created TEXT NOT NULL);
         """)
+        db.execute("BEGIN IMMEDIATE")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
         for name in ("display_name", "group_name"):
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+        task_columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}
+        for name, definition in (("review_mode", "TEXT NOT NULL DEFAULT 'admin'"),
+                                 ("initial_reviewer_id", "TEXT REFERENCES users(id)"),
+                                 ("final_reviewer_id", "TEXT REFERENCES users(id)"),
+                                 ("review_revision", "INTEGER NOT NULL DEFAULT 0")):
+            if name not in task_columns:
+                db.execute(f"ALTER TABLE tasks ADD COLUMN {name} {definition}")
+        if "review_mode" not in task_columns:
+            db.execute("UPDATE submissions SET status='pending_admin' WHERE status IN ('pending_initial','pending_final')")
 
 
 def decode_task(row):

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 from .db import connection, initialize, decode_task
 from .uploads import prepare_submission
+from .workflow import manages, inspects, review_stage, validate_reviewers
 from .documents import (read_roster, template_fields, fill_template, read_fields,
                         compare_fields, export_xlsx, MAX_SIZE)
 
@@ -63,19 +64,23 @@ def task_for(db, task_id, user):
     if row is None:
         raise HTTPException(404, "任务不存在")
     task = decode_task(row)
+    if inspects(task, user):
+        return task
     if user["role"] == "student":
         if not task["published"] or not any(r["学号"] == user["id"] for r in task["roster"]):
             raise HTTPException(404, "任务不存在")
-    elif user["role"] == "admin" and task["owner"] != user["id"]:
-        raise HTTPException(403, "无权管理其他管理员的任务")
+    else:
+        raise HTTPException(403, "未被指派处理此任务")
     return task
 
 
 def submission_for(db, submission_id, user):
     row = db.execute("SELECT * FROM submissions WHERE id=?", (submission_id,)).fetchone()
-    if row is None or (user["role"] == "student" and row["student_id"] != user["id"]):
+    if row is None:
         raise HTTPException(404, "提交不存在")
-    task_for(db, row["task_id"], user)
+    task = task_for(db, row["task_id"], user)
+    if not inspects(task, user) and row["student_id"] != user["id"]:
+        raise HTTPException(404, "提交不存在")
     return dict(row)
 
 
@@ -115,10 +120,8 @@ def tasks(user=Depends(current_user)):
         result = []
         for row in db.execute("SELECT * FROM tasks"):
             task = decode_task(row)
-            if user["role"] == "admin" and task["owner"] != user["id"]:
-                continue
-            if user["role"] == "student" and (
-                    not task["published"] or not any(r["学号"] == user["id"] for r in task["roster"])):
+            if not inspects(task, user) and not (user["role"] == "student" and task["published"]
+                    and any(r["学号"] == user["id"] for r in task["roster"])):
                 continue
             result.append({"id": task["id"], "title": task["title"],
                            "requirements": task["requirements"], "published": bool(task["published"])})
@@ -161,10 +164,56 @@ async def create_task(title: str = Form(...), requirements: str = Form(""),
         raise HTTPException(422, {"message": "请修正汇总表后重试", "issues": issues})
     task_id = secrets.token_hex(12)
     with connection() as db:
-        db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,0)",
+        db.execute("INSERT INTO tasks(id,title,requirements,owner,template,mapping,roster,published) VALUES(?,?,?,?,?,?,?,0)",
                    (task_id, title, requirements, user["id"], document,
                     json.dumps(field_map, ensure_ascii=False), json.dumps(rows, ensure_ascii=False)))
     return {"id": task_id, "published": False}
+
+
+class ReviewConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: str
+    initial_reviewer_id: str | None = None
+    final_reviewer_id: str | None = None
+    expected_revision: int = Field(ge=0)
+
+
+@app.get("/api/tasks/{task_id}/reviewers")
+def reviewer_candidates(task_id: str, user=Depends(current_user)):
+    with connection() as db:
+        task = task_for(db, task_id, user)
+        if not manages(task, user):
+            raise HTTPException(403, "仅任务管理员可指派审核人")
+        submitters = {r["学号"] for r in task["roster"]}
+        return [dict(r) for r in db.execute("SELECT id,display_name,role FROM users ORDER BY id")
+                if r["id"] not in submitters]
+
+
+@app.put("/api/tasks/{task_id}/review-config")
+def configure_review(task_id: str, body: ReviewConfig, user=Depends(current_user)):
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        task = task_for(db, task_id, user)
+        if not manages(task, user):
+            raise HTTPException(403, "仅任务管理员可修改审核方式")
+        if task["review_revision"] != body.expected_revision:
+            raise HTTPException(409, "审核配置已更新，请刷新")
+        validate_reviewers(db, task, body.mode, body.initial_reviewer_id, body.final_reviewer_id)
+        previous = {key: task[key] for key in ("review_mode", "initial_reviewer_id", "final_reviewer_id")}
+        current = {"review_mode": body.mode, "initial_reviewer_id": body.initial_reviewer_id,
+                   "final_reviewer_id": body.final_reviewer_id}
+        if previous == current:
+            return {**current, "review_revision": task["review_revision"]}
+        db.execute("UPDATE tasks SET review_mode=?,initial_reviewer_id=?,final_reviewer_id=?,"
+                   "review_revision=review_revision+1 WHERE id=?",
+                   (body.mode, body.initial_reviewer_id, body.final_reviewer_id, task_id))
+        if task["review_mode"] != body.mode:
+            status = "pending_admin" if body.mode == "admin" else "pending_initial"
+            db.execute("UPDATE submissions SET status=? WHERE task_id=? AND status IN "
+                       "('pending_admin','pending_initial','pending_final')", (status, task_id))
+        db.execute("INSERT INTO review_config_history(task_id,actor,previous,current,created) VALUES(?,?,?,?,?)",
+                   (task_id, user["id"], json.dumps(previous), json.dumps(current), now()))
+    return {**current, "review_revision": task["review_revision"] + 1}
 
 
 @app.post("/api/tasks/{task_id}/publish")
@@ -172,6 +221,9 @@ def publish(task_id: str, user=Depends(current_user)):
     require(user, ["admin"])
     with connection() as db:
         task = task_for(db, task_id, user)
+        if not manages(task, user):
+            raise HTTPException(403, "仅任务管理员可发布")
+        validate_reviewers(db, task, task["review_mode"], task["initial_reviewer_id"], task["final_reviewer_id"])
         registered = {r["id"] for r in db.execute("SELECT id FROM users WHERE role='student'")}
         missing = [r["学号"] for r in task["roster"] if r["学号"] not in registered]
         if missing:
@@ -185,7 +237,9 @@ def detail(task_id: str, user=Depends(current_user)):
     with connection() as db:
         task = task_for(db, task_id, user)
     task.pop("template")
-    if user["role"] == "student":
+    task["can_manage"] = manages(task, user)
+    task["can_inspect"] = inspects(task, user)
+    if not inspects(task, user):
         task["roster"] = [r for r in task["roster"] if r["学号"] == user["id"]]
     return task
 
@@ -211,6 +265,8 @@ def generate(task_id: str, user=Depends(current_user)):
     output, results = BytesIO(), []
     with connection() as db:
         task = task_for(db, task_id, user)
+        if not manages(task, user):
+            raise HTTPException(403, "仅任务管理员可批量生成")
     with ZipFile(output, "w") as archive:
         for index, row in enumerate(task["roster"], 1):
             try:
@@ -243,11 +299,14 @@ async def submit(task_id: str, document: UploadFile = File(...),
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
         task = task_for(db, task_id, user)
+        mapped_values(task, user["id"])
         data = prepare_submission(data, document.filename, task, user["id"])
         return persist_submission(db, task_id, user["id"], data, expected_version)
 
 
 def persist_submission(db, task_id, user_id, data, expected_version):
+    mode = db.execute("SELECT review_mode FROM tasks WHERE id=?", (task_id,)).fetchone()["review_mode"]
+    status = "pending_admin" if mode == "admin" else "pending_initial"
     old = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
                      (task_id, user_id)).fetchone()
     if old and (old["status"] != "returned" or old["version"] != expected_version):
@@ -257,20 +316,20 @@ def persist_submission(db, task_id, user_id, data, expected_version):
     submission_id = old["id"] if old else secrets.token_hex(12)
     version = expected_version + 1
     if old:
-        db.execute("UPDATE submissions SET status='pending_initial',version=? WHERE id=?",
-                   (version, submission_id))
+        db.execute("UPDATE submissions SET status=?,version=? WHERE id=?",
+                   (status, version, submission_id))
     else:
-        db.execute("INSERT INTO submissions VALUES(?,?,?,'pending_initial',?)",
-                   (submission_id, task_id, user_id, version))
+        db.execute("INSERT INTO submissions VALUES(?,?,?,?,?)",
+                   (submission_id, task_id, user_id, status, version))
     db.execute("INSERT INTO versions VALUES(?,?,?,?)", (submission_id, version, data, now()))
-    return {"id": submission_id, "version": version, "status": "pending_initial"}
+    return {"id": submission_id, "version": version, "status": status}
 
 @app.get("/api/tasks/{task_id}/submissions")
 def submissions(task_id: str, user=Depends(current_user)):
     with connection() as db:
-        task_for(db, task_id, user)
+        task = task_for(db, task_id, user)
         rows = db.execute("SELECT * FROM submissions WHERE task_id=?", (task_id,)).fetchall()
-    return [dict(row) for row in rows if user["role"] != "student" or row["student_id"] == user["id"]]
+    return [dict(row) for row in rows if inspects(task, user) or row["student_id"] == user["id"]]
 
 
 @app.get("/api/submissions/{submission_id}")
@@ -284,6 +343,8 @@ def submission_detail(submission_id: str, user=Depends(current_user)):
         document = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
                               (submission_id, item["version"])).fetchone()["document"]
         task = task_for(db, item["task_id"], user)
+        item["allowed_review_stage"] = review_stage(task, user, item["status"])
+        item["review_revision"] = task["review_revision"]
         item["issues"] = compare_fields(read_fields(document), mapped_values(task, item["student_id"]))
         check = db.execute("SELECT result,created FROM ai_checks WHERE submission_id=? AND version=? "
                            "ORDER BY id DESC LIMIT 1", (submission_id, item["version"])).fetchone()
@@ -308,18 +369,29 @@ class Review(BaseModel):
     stage: str
     decision: str
     opinion: str = ""
+    expected_review_revision: int = Field(default=0, ge=0)
 
 
 @app.post("/api/submissions/{submission_id}/reviews")
 def review(submission_id: str, body: Review, user=Depends(current_user)):
-    if body.stage not in ["initial", "final"] or body.decision not in ["approve", "return"]:
+    if body.stage not in ["admin", "initial", "final"] or body.decision not in ["approve", "return"]:
         raise HTTPException(422, "审核阶段或决定无效")
-    require(user, ["reviewer"] if body.stage == "initial" else ["final_reviewer"])
     if body.decision == "return" and not body.opinion.strip():
         raise HTTPException(422, "退回必须填写意见")
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
         item = submission_for(db, submission_id, user)
+        task = task_for(db, item["task_id"], user)
+        expected_actor = task["owner"] if body.stage == "admin" else task[body.stage + "_reviewer_id"]
+        if (user["id"] != expected_actor or user["id"] == item["student_id"]
+                or (body.stage == "admin") != (task["review_mode"] == "admin")):
+            raise HTTPException(403, "未被指派执行本阶段审核")
+        if task["review_revision"] != body.expected_review_revision:
+            raise HTTPException(409, "审核方式或指派人员已变化，请刷新")
+        if body.stage == "final" and db.execute(
+                "SELECT 1 FROM reviews WHERE submission_id=? AND version=? AND stage='initial' "
+                "AND decision='approve' AND actor=?", (submission_id, item["version"], user["id"])).fetchone():
+            raise HTTPException(403, "同一版本的初审与终审不能由同一人完成")
         if item["status"] != "pending_" + body.stage or item["version"] != body.expected_version:
             raise HTTPException(409, "审核状态或版本已变化")
         status = "returned" if body.decision == "return" else (
@@ -333,9 +405,10 @@ def review(submission_id: str, body: Review, user=Depends(current_user)):
 
 @app.get("/api/tasks/{task_id}/export")
 def export(task_id: str, user=Depends(current_user)):
-    require(user, ["admin", "reviewer", "final_reviewer"])
     with connection() as db:
         task = task_for(db, task_id, user)
+        if not inspects(task, user):
+            raise HTTPException(403, "无权导出审核汇总")
         rows = [["用户编号", "审核状态", "版本", "审核意见"]]
         for student in task["roster"]:
             item = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
@@ -361,6 +434,7 @@ async def save_draft(task_id: str, document: UploadFile = File(...),
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
         task = task_for(db, task_id, user)
+        mapped_values(task, user["id"])
         data = prepare_submission(data, document.filename, task, user["id"])
         submission = db.execute("SELECT status FROM submissions WHERE task_id=? AND student_id=?",
                                 (task_id, user["id"])).fetchone()
@@ -480,12 +554,13 @@ class ReviewAIRequest(AIRequest):
 async def ai_check(submission_id: str, body: ReviewAIRequest, user=Depends(current_user)):
     from .ai import suggest
     from .approval import approval_scope
-    require(user, ["admin", "reviewer", "final_reviewer"])
     with connection() as db:
         item = submission_for(db, submission_id, user)
         if item["version"] != body.expected_version:
             raise HTTPException(409, "材料版本已变化，请重新打开材料")
         task = task_for(db, item["task_id"], user)
+        if not inspects(task, user):
+            raise HTTPException(403, "无权审查此任务")
         document = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
                               (submission_id, item["version"])).fetchone()["document"]
         snapshot = {"task_id": item["task_id"], "student_id": item["student_id"],
@@ -511,6 +586,8 @@ def generation_preview(task_id: str, user=Depends(current_user)):
     require(user, ["admin"])
     with connection() as db:
         task = task_for(db, task_id, user)
+        if not manages(task, user):
+            raise HTTPException(403, "仅任务管理员可批量生成")
     results = []
     for row in task["roster"]:
         values = mapped_values(task, row["学号"])

@@ -13,6 +13,7 @@ const labels = {
   reviewer: "初审员",
   final_reviewer: "终审员",
   pending_initial: "待初审",
+  pending_admin: "待管理员审核",
   pending_final: "待终审",
   returned: "退回修改",
   approved: "已通过",
@@ -121,13 +122,14 @@ function issues(rows) {
     : '<p class="good">核对完成，字段与参考数据一致。</p>';
 }
 function shell(content) {
+  const roleLabel = state.task?.can_inspect && !state.task?.can_manage ? "任务审核员" : labels[state.user.role];
   root.innerHTML =
     '<div class="layout"><aside><div class="brand">班审通<span style="color:#9fb99c">.</span></div><button id="home">材料工作台</button><div class="account">' +
-    esc(labels[state.user.role]) +
+    esc(roleLabel) +
     " · " +
     esc(state.user.id) +
     '</div><button id="logout">退出</button></aside><main><div class="topline"><span>材料协作 / ' +
-    esc(labels[state.user.role]) +
+    esc(roleLabel) +
     "端</span><span>收集 · 核对 · 审核</span></div>" +
     content +
     "</main></div>";
@@ -286,15 +288,15 @@ function newTask() {
       ),
     );
     const result = await api("/tasks", { method: "POST", body: form });
-    notice("任务已保存，可检查数据后发布。");
+    notice("任务已保存，默认由管理员全权审核，可在任务中修改审核方式后发布。");
     await openTask(result.id);
   });
 }
 async function openTask(id) {
   state.task = await api("/tasks/" + id);
   const items = await api("/tasks/" + id + "/submissions");
-  if (state.user.role === "student") await userTask(items[0]);
-  else await managerTask(items);
+  if (state.task.can_inspect) await managerTask(items);
+  else await userTask(items[0]);
 }
 function taskHeading() {
   return (
@@ -302,6 +304,8 @@ function taskHeading() {
     esc(state.task.title) +
     '</h1><p class="muted">' +
     esc(state.task.requirements || "请核对并提交本次材料") +
+    "</p><p class=\"muted\">" +
+    (state.task.review_mode === "admin" ? "审核流程：管理员全权审核" : "审核流程：初审 → 终审") +
     "</p></div>" +
     tag(state.task.published ? "已发布" : "待发布") +
     "</div>"
@@ -435,7 +439,7 @@ async function userTask(item) {
     form.set("expected_version", item?.version || 0);
     await api(base + "/submissions", { method: "POST", body: form });
     await openTask(state.task.id);
-    notice("材料已提交，等待初审。");
+    notice("材料已提交，等待" + (state.task.review_mode === "admin" ? "管理员审核。" : "初审。"));
   });
   if (state.draft && !locked) {
     const data = await api(base + "/draft/fields");
@@ -540,13 +544,13 @@ function renderHistory(item, selector) {
       .map(
         (r) =>
           '<div class="history"><strong>' +
-          esc(r.stage === "initial" ? "初审" : "终审") +
+          esc(r.stage === "admin" ? "管理员审核" : r.stage === "initial" ? "初审" : "终审") +
           " · " +
           (r.decision === "return" ? "退回" : "通过") +
           "</strong><p>" +
           esc(r.opinion || "审核通过") +
           "</p><small>" +
-          esc(new Date(r.created).toLocaleString()) +
+          esc(r.actor + " · " + new Date(r.created).toLocaleString()) +
           "</small></div>",
       )
       .join("") +
@@ -574,7 +578,7 @@ function renderHistory(item, selector) {
     );
 }
 async function managerTask(items) {
-  const admin = state.user.role === "admin";
+  const admin = state.task.can_manage;
   const directory = admin ? await api("/users") : [];
   const groupsById = Object.fromEntries(
     directory.map((user) => [user.id, user.group_name]),
@@ -605,6 +609,53 @@ async function managerTask(items) {
       '<button id="export">导出审核汇总</button></div></div><div id="generation"></div></section><section class="card"><div class="row spread"><h2>材料收集与审核</h2><select id="filter" style="width:180px"><option value="">全部状态</option><option value="unsubmitted">未提交</option><option value="pending_initial">待初审</option><option value="pending_final">待终审</option><option value="returned">退回修改</option><option value="approved">已通过</option></select></div><div id="submission-list"></div></section><div id="review-panel"></div>',
   );
   const base = "/tasks/" + state.task.id;
+  const settings = document.createElement("section");
+  settings.className = "card";
+  settings.id = "review-settings";
+  document.querySelector("#filter").closest("section").before(settings);
+  const description = state.task.review_mode === "admin"
+    ? "管理员全权审核：管理员一次通过即可完成。"
+    : `两级审核：${state.task.initial_reviewer_id} 初审 → ${state.task.final_reviewer_id} 终审。`;
+  settings.innerHTML = "<h2>审核方式</h2><p>" + esc(description) + "</p>";
+  const pendingAdmin = document.createElement("option");
+  pendingAdmin.value = "pending_admin";
+  pendingAdmin.textContent = "待管理员审核";
+  document.querySelector("#filter").append(pendingAdmin);
+  if (admin) {
+    const reviewers = await api(base + "/reviewers");
+    if (!settings.isConnected) return;
+    const options = '<option value="">请选择审核人</option>' + reviewers.map(person =>
+      '<option value="' + esc(person.id) + '">' + esc((person.display_name || person.id) + "（" + person.id + "）") + '</option>').join("");
+    settings.innerHTML += '<form id="review-config"><label for="review-mode">选择审核方式</label>' +
+      '<select id="review-mode"><option value="admin">管理员全权审核</option><option value="two_stage">指派两级审核</option></select>' +
+      '<div id="review-assignments" class="fields"><div><label for="initial-reviewer">初审员</label><select id="initial-reviewer">' + options +
+      '</select></div><div><label for="final-reviewer">终审员</label><select id="final-reviewer">' + options +
+      '</select></div></div><p class="help">可指派已注册且不在本任务提交名单中的账号；不会授予其他任务权限。切换审核方式时，待审材料转入新流程起点，已通过、已退回及历史记录保留。</p>' +
+      '<button class="actions" type="submit">保存审核方式</button></form>';
+    const mode = document.querySelector("#review-mode");
+    mode.value = state.task.review_mode;
+    document.querySelector("#initial-reviewer").value = state.task.initial_reviewer_id || "";
+    document.querySelector("#final-reviewer").value = state.task.final_reviewer_id || "";
+    const toggleAssignments = () => {
+      document.querySelector("#review-assignments").hidden = mode.value === "admin";
+      for (const id of ["initial-reviewer", "final-reviewer"]) {
+        document.getElementById(id).required = mode.value === "two_stage";
+        document.getElementById(id).disabled = mode.value === "admin";
+      }
+    };
+    mode.addEventListener("change", toggleAssignments);
+    toggleAssignments();
+    bind("#review-config", async () => {
+      await api(base + "/review-config", {method: "PUT", json: {
+        mode: mode.value,
+        initial_reviewer_id: mode.value === "two_stage" ? document.querySelector("#initial-reviewer").value : null,
+        final_reviewer_id: mode.value === "two_stage" ? document.querySelector("#final-reviewer").value : null,
+        expected_revision: state.task.review_revision,
+      }});
+      await openTask(state.task.id);
+      notice("审核方式与指派已保存");
+    });
+  }
   if (admin) {
     const select = document.createElement("select");
     select.id = "task-group";
@@ -697,10 +748,8 @@ async function reviewPanel(id) {
   const request = ++reviewRequest;
   const item = await api("/submissions/" + id);
   if (!panel?.isConnected || request !== reviewRequest) return;
-  const stage = state.user.role === "reviewer" ? "initial" : "final";
-  const allowed =
-    (state.user.role === "reviewer" || state.user.role === "final_reviewer") &&
-    item.status === "pending_" + stage;
+  const stage = item.allowed_review_stage;
+  const allowed = !!stage;
   document.querySelector("#review-panel").innerHTML =
     '<div class="grid"><section class="card"><h2>材料核对 · ' +
     esc(item.student_id) +
@@ -732,7 +781,7 @@ async function reviewPanel(id) {
         throw new Error("请填写退回意见");
       await api("/submissions/" + id + "/reviews", {
         method: "POST",
-        json: { expected_version: item.version, stage, decision, opinion },
+        json: { expected_version: item.version, expected_review_revision: item.review_revision, stage, decision, opinion },
       });
       await openTask(state.task.id);
       notice(decision === "return" ? "已退回，等待用户修改" : "审核已通过");
