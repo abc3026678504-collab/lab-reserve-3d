@@ -1,0 +1,473 @@
+import hashlib
+import hmac
+import json
+import secrets
+import time
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from io import BytesIO
+from zipfile import ZipFile
+
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Request
+from fastapi.responses import Response, JSONResponse
+from pydantic import BaseModel, Field
+
+from .db import connection, initialize, decode_task
+from .documents import (read_roster, template_fields, fill_template, read_fields,
+                        compare_fields, export_xlsx, MAX_SIZE)
+
+
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt.encode(), n=16384, r=8, p=1)
+    return salt + ":" + digest.hex()
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize()
+    yield
+
+
+app = FastAPI(title="班审通业务接口", version="0.1.0", lifespan=lifespan)
+
+
+@app.exception_handler(ValueError)
+async def invalid_input(request, exc):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+def current_user(request: Request):
+    token = request.headers.get("Authorization", "").removeprefix("Bearer ")
+    with connection() as db:
+        row = db.execute(
+            "SELECT users.id,users.role FROM sessions JOIN users ON users.id=sessions.user_id "
+            "WHERE token=? AND expires>?", (token, time.time())).fetchone()
+    if row is None:
+        raise HTTPException(401, "请登录")
+    return dict(row)
+
+
+def require(user, roles):
+    if user["role"] not in roles:
+        raise HTTPException(403, "当前角色无此权限")
+
+
+def task_for(db, task_id, user):
+    row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "任务不存在")
+    task = decode_task(row)
+    if user["role"] == "student":
+        if not task["published"] or not any(r["学号"] == user["id"] for r in task["roster"]):
+            raise HTTPException(404, "任务不存在")
+    elif user["role"] == "admin" and task["owner"] != user["id"]:
+        raise HTTPException(403, "无权管理其他管理员的任务")
+    return task
+
+
+def submission_for(db, submission_id, user):
+    row = db.execute("SELECT * FROM submissions WHERE id=?", (submission_id,)).fetchone()
+    if row is None or (user["role"] == "student" and row["student_id"] != user["id"]):
+        raise HTTPException(404, "提交不存在")
+    task_for(db, row["task_id"], user)
+    return dict(row)
+
+
+async def read_upload(file):
+    data = await file.read(MAX_SIZE + 1)
+    if len(data) > MAX_SIZE:
+        raise HTTPException(413, "文件超过 10 MB")
+    return data
+
+
+class Login(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/api/login")
+def login(body: Login):
+    with connection() as db:
+        row = db.execute("SELECT * FROM users WHERE id=?", (body.username,)).fetchone()
+        if row is None or not hmac.compare_digest(
+                row["password"], password_hash(body.password, row["password"].split(":")[0])):
+            raise HTTPException(401, "账号或密码错误")
+        token = secrets.token_urlsafe(32)
+        db.execute("INSERT INTO sessions VALUES(?,?,?)", (token, row["id"], time.time() + 28800))
+    return {"token": token, "user": {"id": row["id"], "role": row["role"]}}
+
+
+@app.get("/api/me")
+def me(user=Depends(current_user)):
+    return user
+
+
+@app.get("/api/tasks")
+def tasks(user=Depends(current_user)):
+    with connection() as db:
+        result = []
+        for row in db.execute("SELECT * FROM tasks"):
+            task = decode_task(row)
+            if user["role"] == "admin" and task["owner"] != user["id"]:
+                continue
+            if user["role"] == "student" and (
+                    not task["published"] or not any(r["学号"] == user["id"] for r in task["roster"])):
+                continue
+            result.append({"id": task["id"], "title": task["title"],
+                           "requirements": task["requirements"], "published": bool(task["published"])})
+    return result
+
+
+@app.post("/api/tasks/preview")
+async def preview(template: UploadFile = File(...), roster: UploadFile = File(...),
+                  user=Depends(current_user)):
+    require(user, ["admin"])
+    fields = template_fields(await read_upload(template))
+    headers, rows, issues = read_roster(await read_upload(roster))
+    return {"fields": fields, "columns": headers, "rows": rows, "issues": issues,
+            "suggestedMapping": {field: field for field in fields if field in headers}}
+
+
+@app.post("/api/tasks", status_code=201)
+async def create_task(title: str = Form(...), requirements: str = Form(""),
+                      mapping: str = Form(...), template: UploadFile = File(...),
+                      roster: UploadFile = File(...), user=Depends(current_user)):
+    require(user, ["admin"])
+    document = await read_upload(template)
+    fields = template_fields(document)
+    labels = read_fields(document)
+    if any(field not in labels or labels[field] != "{{" + field + "}}" for field in fields):
+        raise ValueError("模板需为两列表格，左侧字段名须与右侧占位符对应")
+    headers, rows, issues = read_roster(await read_upload(roster))
+    field_map = json.loads(mapping)
+    if not isinstance(field_map, dict) or set(field_map) != set(fields):
+        raise ValueError("每个模板字段必须有列映射")
+    if any(column not in headers for column in field_map.values()):
+        raise ValueError("映射引用了不存在的列")
+    if any(issue.get("severity") != "warning" for issue in issues):
+        raise HTTPException(422, {"message": "请修正汇总表后重试", "issues": issues})
+    task_id = secrets.token_hex(12)
+    with connection() as db:
+        db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,0)",
+                   (task_id, title, requirements, user["id"], document,
+                    json.dumps(field_map, ensure_ascii=False), json.dumps(rows, ensure_ascii=False)))
+    return {"id": task_id, "published": False}
+
+
+@app.post("/api/tasks/{task_id}/publish")
+def publish(task_id: str, user=Depends(current_user)):
+    require(user, ["admin"])
+    with connection() as db:
+        task = task_for(db, task_id, user)
+        registered = {r["id"] for r in db.execute("SELECT id FROM users WHERE role='student'")}
+        missing = [r["学号"] for r in task["roster"] if r["学号"] not in registered]
+        if missing:
+            raise HTTPException(422, {"message": "学生账号未创建", "studentIds": missing})
+        db.execute("UPDATE tasks SET published=1 WHERE id=?", (task_id,))
+    return {"published": True}
+
+
+@app.get("/api/tasks/{task_id}")
+def detail(task_id: str, user=Depends(current_user)):
+    with connection() as db:
+        task = task_for(db, task_id, user)
+    task.pop("template")
+    if user["role"] == "student":
+        task["roster"] = [r for r in task["roster"] if r["学号"] == user["id"]]
+    return task
+
+
+@app.get("/api/tasks/{task_id}/template")
+def download_template(task_id: str, user=Depends(current_user)):
+    with connection() as db:
+        task = task_for(db, task_id, user)
+    return Response(task["template"], media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": 'attachment; filename="template.docx"'})
+
+
+def mapped_values(task, student_id):
+    row = next((r for r in task["roster"] if r["学号"] == student_id), None)
+    if row is None:
+        raise HTTPException(404, "学生不在任务名单")
+    return {field: row[column] for field, column in task["mapping"].items()}
+
+
+@app.post("/api/tasks/{task_id}/generate")
+def generate(task_id: str, user=Depends(current_user)):
+    require(user, ["admin"])
+    output, results = BytesIO(), []
+    with connection() as db:
+        task = task_for(db, task_id, user)
+    with ZipFile(output, "w") as archive:
+        for index, row in enumerate(task["roster"], 1):
+            try:
+                document = fill_template(task["template"], mapped_values(task, row["学号"]))
+                filename = f"student-{index:04d}.docx"
+                archive.writestr(filename, document)
+                results.append({"studentId": row["学号"], "file": filename, "status": "success"})
+            except ValueError as exc:
+                results.append({"studentId": row["学号"], "status": "failed", "error": str(exc)})
+        archive.writestr("results.json", json.dumps(results, ensure_ascii=False, indent=2))
+    return Response(output.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="documents.zip"'})
+
+
+@app.post("/api/tasks/{task_id}/precheck")
+async def precheck(task_id: str, document: UploadFile = File(...), user=Depends(current_user)):
+    require(user, ["student"])
+    with connection() as db:
+        task = task_for(db, task_id, user)
+    actual = read_fields(await read_upload(document))
+    return {"issues": compare_fields(actual, mapped_values(task, user["id"])), "source": "rules"}
+
+
+@app.post("/api/tasks/{task_id}/submissions")
+async def submit(task_id: str, document: UploadFile = File(...),
+                 expected_version: int = Form(0), user=Depends(current_user)):
+    require(user, ["student"])
+    data = await read_upload(document)
+    read_fields(data)
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        task_for(db, task_id, user)
+        old = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
+                         (task_id, user["id"])).fetchone()
+        if old and (old["status"] != "returned" or old["version"] != expected_version):
+            raise HTTPException(409, "提交状态或版本已变化，请刷新")
+        if not old and expected_version != 0:
+            raise HTTPException(409, "提交版本不匹配")
+        submission_id = old["id"] if old else secrets.token_hex(12)
+        version = expected_version + 1
+        if old:
+            db.execute("UPDATE submissions SET status='pending_initial',version=? WHERE id=?",
+                       (version, submission_id))
+        else:
+            db.execute("INSERT INTO submissions VALUES(?,?,?,'pending_initial',?)",
+                       (submission_id, task_id, user["id"], version))
+        db.execute("INSERT INTO versions VALUES(?,?,?,?)", (submission_id, version, data, now()))
+    return {"id": submission_id, "version": version, "status": "pending_initial"}
+
+
+@app.get("/api/tasks/{task_id}/submissions")
+def submissions(task_id: str, user=Depends(current_user)):
+    with connection() as db:
+        task_for(db, task_id, user)
+        rows = db.execute("SELECT * FROM submissions WHERE task_id=?", (task_id,)).fetchall()
+    return [dict(row) for row in rows if user["role"] != "student" or row["student_id"] == user["id"]]
+
+
+@app.get("/api/submissions/{submission_id}")
+def submission_detail(submission_id: str, user=Depends(current_user)):
+    with connection() as db:
+        item = submission_for(db, submission_id, user)
+        item["versions"] = [dict(r) for r in db.execute(
+            "SELECT version,created FROM versions WHERE submission_id=? ORDER BY version", (submission_id,))]
+        item["reviews"] = [dict(r) for r in db.execute(
+            "SELECT * FROM reviews WHERE submission_id=? ORDER BY id", (submission_id,))]
+        document = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
+                              (submission_id, item["version"])).fetchone()["document"]
+        task = task_for(db, item["task_id"], user)
+        item["issues"] = compare_fields(read_fields(document), mapped_values(task, item["student_id"]))
+    return item
+
+
+@app.get("/api/submissions/{submission_id}/versions/{version}")
+def version_download(submission_id: str, version: int, user=Depends(current_user)):
+    with connection() as db:
+        submission_for(db, submission_id, user)
+        row = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
+                         (submission_id, version)).fetchone()
+        if row is None:
+            raise HTTPException(404, "版本不存在")
+    return Response(row["document"], media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="version-{version}.docx"'})
+
+
+class Review(BaseModel):
+    expected_version: int = Field(ge=1)
+    stage: str
+    decision: str
+    opinion: str = ""
+
+
+@app.post("/api/submissions/{submission_id}/reviews")
+def review(submission_id: str, body: Review, user=Depends(current_user)):
+    if body.stage not in ["initial", "final"] or body.decision not in ["approve", "return"]:
+        raise HTTPException(422, "审核阶段或决定无效")
+    require(user, ["reviewer"] if body.stage == "initial" else ["final_reviewer"])
+    if body.decision == "return" and not body.opinion.strip():
+        raise HTTPException(422, "退回必须填写意见")
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        item = submission_for(db, submission_id, user)
+        if item["status"] != "pending_" + body.stage or item["version"] != body.expected_version:
+            raise HTTPException(409, "审核状态或版本已变化")
+        status = "returned" if body.decision == "return" else (
+            "pending_final" if body.stage == "initial" else "approved")
+        db.execute("UPDATE submissions SET status=? WHERE id=?", (status, submission_id))
+        db.execute("INSERT INTO reviews(submission_id,version,actor,stage,decision,opinion,created) "
+                   "VALUES(?,?,?,?,?,?,?)",
+                   (submission_id, item["version"], user["id"], body.stage, body.decision, body.opinion, now()))
+    return {"status": status, "version": item["version"]}
+
+
+@app.get("/api/tasks/{task_id}/export")
+def export(task_id: str, user=Depends(current_user)):
+    require(user, ["admin", "reviewer", "final_reviewer"])
+    with connection() as db:
+        task = task_for(db, task_id, user)
+        rows = [["学号", "审核状态", "版本", "审核意见"]]
+        for student in task["roster"]:
+            item = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
+                              (task_id, student["学号"])).fetchone()
+            opinions = [] if item is None else [
+                r["opinion"] for r in db.execute("SELECT opinion FROM reviews WHERE submission_id=? ORDER BY id",
+                                                (item["id"],))]
+            rows.append([student["学号"], item["status"] if item else "unsubmitted",
+                         item["version"] if item else 0, "\n".join(opinions)])
+    return Response(export_xlsx(rows), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="summary.xlsx"'})
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+@app.put("/api/tasks/{task_id}/draft")
+async def save_draft(task_id: str, document: UploadFile = File(...),
+                     expected_revision: int = Form(0), user=Depends(current_user)):
+    require(user, ["student"])
+    data = await read_upload(document)
+    read_fields(data)
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        task_for(db, task_id, user)
+        submission = db.execute("SELECT status FROM submissions WHERE task_id=? AND student_id=?",
+                                (task_id, user["id"])).fetchone()
+        if submission and submission["status"] != "returned":
+            raise HTTPException(409, "当前提交处于审核中或已通过")
+        draft = db.execute("SELECT revision FROM drafts WHERE task_id=? AND student_id=?",
+                           (task_id, user["id"])).fetchone()
+        revision = draft["revision"] if draft else 0
+        if expected_revision != revision:
+            raise HTTPException(409, "草稿已更新，请刷新")
+        db.execute("INSERT INTO drafts(task_id,student_id,document,revision,updated) VALUES(?,?,?,?,?) "
+                   "ON CONFLICT(task_id,student_id) DO UPDATE SET document=excluded.document,"
+                   "revision=excluded.revision,updated=excluded.updated",
+                   (task_id, user["id"], data, revision + 1, now()))
+    return {"revision": revision + 1, "status": "draft"}
+
+
+@app.get("/api/tasks/{task_id}/draft")
+def draft_info(task_id: str, user=Depends(current_user)):
+    require(user, ["student"])
+    with connection() as db:
+        task_for(db, task_id, user)
+        row = db.execute("SELECT revision,updated,reference IS NOT NULL AS has_reference "
+                         "FROM drafts WHERE task_id=? AND student_id=?", (task_id, user["id"])).fetchone()
+        if row is None:
+            raise HTTPException(404, "尚未保存草稿")
+    return dict(row)
+
+
+@app.get("/api/tasks/{task_id}/draft/document")
+def draft_document(task_id: str, user=Depends(current_user)):
+    require(user, ["student"])
+    with connection() as db:
+        task_for(db, task_id, user)
+        row = db.execute("SELECT document FROM drafts WHERE task_id=? AND student_id=?",
+                         (task_id, user["id"])).fetchone()
+        if row is None:
+            raise HTTPException(404, "尚未保存草稿")
+    return Response(row["document"], media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": 'attachment; filename="draft.docx"'})
+
+
+@app.put("/api/tasks/{task_id}/draft/reference")
+async def save_reference(task_id: str, reference: UploadFile = File(...),
+                         user=Depends(current_user)):
+    require(user, ["student"])
+    data = await read_upload(reference)
+    if (reference.filename or "").lower().endswith(".xlsx"):
+        _, rows, issues = read_roster(data)
+        if issues or len(rows) != 1 or rows[0]["学号"] != user["id"]:
+            raise HTTPException(422, "个人参考表必须只包含本人一行有效数据")
+        values = rows[0]
+    else:
+        values = read_fields(data)
+        if values.get("学号") != user["id"]:
+            raise HTTPException(422, "个人参考材料的学号必须与本人一致")
+    with connection() as db:
+        task_for(db, task_id, user)
+        result = db.execute("UPDATE drafts SET reference=?,updated=? WHERE task_id=? AND student_id=?",
+                            (json.dumps(values, ensure_ascii=False), now(), task_id, user["id"]))
+        if result.rowcount != 1:
+            raise HTTPException(409, "请先保存草稿")
+    return {"fields": list(values), "saved": True}
+
+
+class AIRequest(BaseModel):
+    requirement: str = Field(min_length=1, max_length=2000)
+
+
+@app.post("/api/tasks/{task_id}/draft/suggest")
+async def draft_suggest(task_id: str, body: AIRequest, user=Depends(current_user)):
+    from .ai import suggest
+    require(user, ["student"])
+    with connection() as db:
+        task = task_for(db, task_id, user)
+        draft = db.execute("SELECT * FROM drafts WHERE task_id=? AND student_id=?",
+                           (task_id, user["id"])).fetchone()
+        if draft is None:
+            raise HTTPException(404, "尚未保存草稿")
+        reference = json.loads(draft["reference"]) if draft["reference"] else mapped_values(task, user["id"])
+    result = await suggest(body.requirement, read_fields(draft["document"]), reference)
+    return {"revision": draft["revision"], **result}
+
+
+class ConfirmChanges(BaseModel):
+    expected_revision: int = Field(ge=1)
+    changes: dict[str, str]
+    font_size: int | None = Field(default=None, ge=8, le=24)
+
+
+@app.post("/api/tasks/{task_id}/draft/apply")
+def confirm_changes(task_id: str, body: ConfirmChanges, user=Depends(current_user)):
+    from .documents import apply_changes
+    require(user, ["student"])
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        task_for(db, task_id, user)
+        submission = db.execute("SELECT status FROM submissions WHERE task_id=? AND student_id=?",
+                                (task_id, user["id"])).fetchone()
+        if submission and submission["status"] != "returned":
+            raise HTTPException(409, "当前提交处于审核中或已通过")
+        draft = db.execute("SELECT * FROM drafts WHERE task_id=? AND student_id=?",
+                           (task_id, user["id"])).fetchone()
+        if draft is None or draft["revision"] != body.expected_revision:
+            raise HTTPException(409, "草稿已变化，请刷新后确认")
+        updated = apply_changes(draft["document"], body.changes, body.font_size)
+        db.execute("UPDATE drafts SET document=?,revision=revision+1,updated=? "
+                   "WHERE task_id=? AND student_id=?", (updated, now(), task_id, user["id"]))
+    return {"revision": body.expected_revision + 1}
+
+
+@app.post("/api/submissions/{submission_id}/ai-check")
+async def ai_check(submission_id: str, body: AIRequest, user=Depends(current_user)):
+    from .ai import suggest
+    require(user, ["admin", "reviewer", "final_reviewer"])
+    with connection() as db:
+        item = submission_for(db, submission_id, user)
+        task = task_for(db, item["task_id"], user)
+        document = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
+                              (submission_id, item["version"])).fetchone()["document"]
+    actual = read_fields(document)
+    expected = mapped_values(task, item["student_id"])
+    suggestion = await suggest(body.requirement, actual, expected)
+    return {"version": item["version"], "issues": compare_fields(actual, expected),
+            "ai": suggestion}
