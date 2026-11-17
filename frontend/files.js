@@ -45,7 +45,7 @@ async function newCollection() {
     '<h2>接收用户</h2><label for="recipient-group">按班级/小组筛选</label><select id="recipient-group"><option value="">全部用户</option>' +
     groups.map(group => '<option value="' + esc(group) + '">' + esc(group) + '</option>').join("") +
     '</select><div class="row actions"><button type="button" id="select-recipients">选择当前显示用户</button><button type="button" id="clear-recipients">清空选择</button></div>' +
-    '<p class="help">由账号记录提交归属；只有需要按汇总表自动核对个人数据时，数据表才需要可匹配账号的用户编号列。</p><div id="recipient-list"></div><p id="recipient-count"></p>' +
+    '<p class="help">AI先核验账号登记姓名与材料姓名一致，再按姓名查找汇总表记录，并按管理员要求核对；同名多人时需确认。</p><div id="recipient-list"></div><p id="recipient-count"></p>' +
     '<button class="primary actions" type="submit">保存收集任务</button></form>');
   const picker = filePicker(document.querySelector("#collection-picker"), true);
   const chosen = new Set();
@@ -115,7 +115,8 @@ async function filesUserTask(item) {
   state.draft = {revision: own.revision};
   shell(taskHeading() + '<div class="grid"><div><section class="card"><h2>管理员发布的文件</h2><div id="public-files"></div></section>' +
     '<section class="card"><h2>我的材料</h2>' + (item ? tag(item.status) : '<p>尚未提交</p>') +
-    '<p class="help">一个入口上传多份Word、PPT或Excel。填写人由登录账号记录，不要求文档含学号。检查前请明确每份材料对应哪个模板，避免比错文件。</p>' +
+    '<p>账号登记姓名：<strong>' + esc(own.registered_name || '未填写，请使用已登记真实姓名的账号') + '</strong></p>' +
+    '<p class="help">一个入口上传多份Word、PPT或Excel。AI核对前，材料姓名须与账号登记姓名一致，再按姓名匹配汇总表。登录编号不等同于姓名或学号。检查前请明确每份材料对应哪个模板，避免比错文件。</p>' +
     '<form id="upload-many"><div id="user-file-picker"></div><button class="actions" ' + (locked ? "disabled" : "") + '>上传并保存文件</button></form>' +
     '<div id="my-file-list"></div><div class="row actions"><button id="submit-many" ' + (locked ? "disabled" : "") + '>直接提交管理员</button><button id="check-many" class="primary" ' + (locked ? "disabled" : "") + '>AI 检查并提交</button></div>' +
     '<p class="help">删除当前草稿文件可恢复；已提交的每个版本保持不变。旧版.doc/.ppt及无法完整解析的图片或排版内容可上传保存，AI不能可靠核验时将保留人工审核。</p><div id="ai-submit-result"></div></section></div>' +

@@ -916,6 +916,8 @@ function showAiResult(result) {
   if (!panel || (result.binding && result.binding.taskId !== state.task?.id)) return;
   const title = result.passed
     ? "AI 检查通过"
+    : result.status === "needs_attention"
+      ? "尚未完成核验，请处理以下提示"
     : result.available
       ? "AI 检查未通过，请修改"
       : "AI 检查暂不可用";
@@ -924,16 +926,17 @@ function showAiResult(result) {
     esc(title) +
     "</strong><p>" +
     esc(result.summary || result.reason || "") +
+    (result.matched_name ? " · 核对姓名：" + esc(result.matched_name) : "") +
     "</p>" +
-    (result.binding ? '<p>已核对：' + esc(result.binding.taskTitle) +
+    (result.binding ? '<p>本次材料：' + esc(result.binding.taskTitle) +
       ' · 用户 ' + esc(result.binding.userId) + ' · 草稿第 ' +
       esc(result.binding.draftRevision) + ' 版 · 文件指纹 ' +
       esc(result.binding.documentSha256.slice(0, 12)) + '</p>' : '') +
     "</div>" +
     (result.issues?.length
       ? table(
-          ["检查项", "管理员要求", "修改意见"],
-          result.issues.map((issue) => [esc(issue.field), esc(issue.requirement_quote || "与本任务汇总数据一致"), esc(issue.message)]),
+          ["检查项", "检查依据", "处理提示"],
+          result.issues.map((issue) => [esc(issue.field), esc(issue.requirement_quote || (result.source === "rules" ? "系统检查（非管理员填写要求）" : "未提供要求引用")), esc(issue.message)]),
         )
       : "");
 }

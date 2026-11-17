@@ -154,10 +154,10 @@ def test_bundle_model_evidence_isolation(monkeypatch,mode):
            {'id':'u2','name':'同名.docx','document':word(),'template_id':'t2'}]
     sources=[{'id':'t1','name':'同名.docx','document':word('模板一'),'role':'template'},
              {'id':'t2','name':'同名.docx','document':word('模板二'),'role':'template'},
-             {'id':'r1','name':'数据.xlsx','document':sheet([['用户编号','姓名'],['001','本人'],['002','OTHER_USER_SECRET']]),'role':'reference'}]
+             {'id':'r1','name':'数据.xlsx','document':sheet([['用户编号','姓名'],['001','虚构用户'],['002','OTHER_USER_SECRET']]),'role':'reference'}]
     async def model(system,payload):
         assert 'OTHER_USER_SECRET' not in json.dumps(payload,ensure_ascii=False)
-        assert payload['sources']['reference:r1']['record']['用户编号']=='001'
+        assert payload['sources']['reference:r1']['record']['values']['用户编号']=='001'
         response={'request_id':payload['requestId'],'scope_id':payload['scopeId'], 'checked_file_ids':['u1','u2'], 'passed':True,'summary':'通过','issues':[]}
         if mode in ('wrong_pair','invented_requirement'):
             response.update(passed=False,issues=[{'file_id':'u1','field':'内容','message':'不符','requirement_quote':'材料包含学习总结' if mode=='wrong_pair' else '必须是宋体',
@@ -166,21 +166,21 @@ def test_bundle_model_evidence_isolation(monkeypatch,mode):
         if mode=='missing_file': response['checked_file_ids']=['u1']
         return json.dumps(response)
     monkeypatch.setattr(ai,'_model_json',model)
-    result=asyncio.run(bundle_ai.check_bundle(task,{'id':'001'},{'scopeId':'current'},files,sources))
+    result=asyncio.run(bundle_ai.check_bundle(task,{'id':'unrelated-login','display_name':'虚构用户'},{'scopeId':'current'},files,sources))
     assert result['available'] is (mode=='pass')
     assert result['passed'] is (mode=='pass')
 
 
-def test_reference_requires_unique_account_not_name():
-    with pytest.raises(ValueError,match='唯一'):
-        bundle_ai.personal_reference(sheet([['用户编号','姓名'],['001','甲'],['001','乙']]),'data.xlsx','001')
-    with pytest.raises(ValueError,match='唯一'):
-        bundle_ai.personal_reference(sheet([['姓名'],['001']]),'data.xlsx','001')
+def test_reference_requires_unique_name():
+    with pytest.raises(ValueError,match='同名'):
+        bundle_ai.personal_reference(sheet([['用户编号','姓名'],['001','甲'],['002','甲']]),'data.xlsx','甲')
+    with pytest.raises(ValueError,match='未找到'):
+        bundle_ai.personal_reference(sheet([['姓名'],['甲']]),'data.xlsx','乙')
 
 
 def test_reference_formula_without_cache_cannot_auto_pass():
     with pytest.raises(ValueError, match='公式'):
-        bundle_ai.personal_reference(sheet([['用户编号','分数'],['001','=40+50']]),'data.xlsx','001')
+        bundle_ai.personal_reference(sheet([['姓名','分数'],['甲','=40+50']]),'data.xlsx','甲')
 
 
 @pytest.mark.parametrize('mutation', ['draft','source','none'])
@@ -233,10 +233,102 @@ def test_legacy_migration_preserves_deleted_files_and_identity_alias(setup):
         connection.execute('DELETE FROM task_files WHERE task_id=?',(task_id,))
         migrate_files(connection)
         reference=connection.execute("SELECT * FROM task_files WHERE task_id=? AND role='reference'",(task_id,)).fetchone()
-        assert bundle_ai.personal_reference(reference['document'],reference['name'],'001')['姓名']=='甲'
+        assert bundle_ai.personal_reference(reference['document'],reference['name'],'甲')['values']['姓名']=='甲'
         connection.execute('UPDATE task_files SET deleted=1 WHERE id=?',(reference['id'],))
         count=connection.execute('SELECT count(*) FROM task_files WHERE task_id=?',(task_id,)).fetchone()[0]
     db.initialize()
     with db.connection() as connection:
         assert connection.execute('SELECT count(*) FROM task_files WHERE task_id=?',(task_id,)).fetchone()[0]==count
         assert connection.execute('SELECT deleted FROM task_files WHERE id=?',(reference['id'],)).fetchone()[0]==1
+
+
+def test_public_roster_is_blocked_before_model(monkeypatch):
+    async def forbidden(*args): raise AssertionError('must not send public roster')
+    monkeypatch.setattr(ai,'_model_json',forbidden)
+    source={'id':'public','role':'instruction','name':'误标汇总.xlsx','document':sheet([['学号','姓名'],['001','本人'],['002','私密他人']])}
+    result=asyncio.run(bundle_ai.check_bundle({'requirements':'核对分数'},{'id':'001','display_name':'虚构用户'},{'scopeId':'scope'},[{'id':'u','template_id':None,'name':'材料.docx','document':word()}],[source]))
+    assert not result['available'] and not result['passed']
+    assert result['status']=='needs_attention' and '汇总数据' in result['summary']
+
+
+def test_unreadable_is_not_a_data_rejection(monkeypatch):
+    from test_file_formats import make_docx
+    async def forbidden(*args): raise AssertionError('must not send incomplete data')
+    monkeypatch.setattr(ai,'_model_json',forbidden)
+    result=asyncio.run(bundle_ai.check_bundle({'requirements':'核对分数'},{'id':'001','display_name':'虚构用户'},{'scopeId':'scope'},[{'id':'u','template_id':None,'name':'材料.docx','document':make_docx(note={'word/media/image.png':b'image'})}],[]))
+    assert result['status']=='needs_attention' and result['source']=='rules'
+    assert not result['available'] and not result['passed']
+
+
+def test_readable_comments_reach_model_as_data(monkeypatch):
+    from test_file_formats import make_docx,W
+    async def model(system,payload):
+        assert '批注' in payload['sources']['user:u']['text']
+        return json.dumps({'request_id':payload['requestId'],'scope_id':payload['scopeId'],'checked_file_ids':['u'],'passed':True,'summary':'符合要求','issues':[]})
+    monkeypatch.setattr(ai,'_model_json',model)
+    document=make_docx(paragraphs=('姓名：虚构用户',),table=(),note={'word/comments.xml':f'<w:comments xmlns:w="{W}"><w:comment w:id="1"><w:p><w:r><w:t>填奖项或无</w:t></w:r></w:p></w:comment></w:comments>'})
+    result=asyncio.run(bundle_ai.check_bundle({'requirements':'包含姓名'},{'id':'001','display_name':'虚构用户'},{'scopeId':'scope'},[{'id':'u','template_id':None,'name':'材料.docx','document':document}],[]))
+    assert result['available'] and result['passed']
+
+
+@pytest.mark.parametrize('registered,material,expected',[('虚构用户','虚构用户',True),('他人','虚构用户',False),('','虚构用户',False)])
+def test_account_name_binding_before_model(monkeypatch,registered,material,expected):
+    called=[]
+    async def model(system,payload):
+        called.append(payload)
+        assert payload['subjectName']=='虚构用户'
+        record=payload['sources']['reference:r']['record']
+        assert record['values']['姓名']=='虚构用户'
+        assert 'OTHER_SECRET' not in json.dumps(payload)
+        return json.dumps({'request_id':payload['requestId'],'scope_id':payload['scopeId'],'checked_file_ids':['u'],'passed':True,'summary':'通过','issues':[]})
+    monkeypatch.setattr(ai,'_model_json',model)
+    files=[{'id':'u','template_id':None,'name':'材料.docx','document':word('姓名：'+material+'；成绩：90')}]
+    sources=[{'id':'r','role':'reference','name':'汇总.xlsx','document':sheet([['姓名','成绩'],['虚构用户',90],['其他人','OTHER_SECRET']])}]
+    result=asyncio.run(bundle_ai.check_bundle({'requirements':'成绩与总表一致'},{'id':'login-999','display_name':registered},{'scopeId':'s'},files,sources))
+    assert bool(called)==expected and result['passed']==expected
+    if not expected: assert result['status']=='needs_attention'
+
+
+def test_same_name_in_two_rows_never_chooses_first(monkeypatch):
+    async def forbidden(*args): raise AssertionError('ambiguous names must stop before model')
+    monkeypatch.setattr(ai,'_model_json',forbidden)
+    files=[{'id':'u','template_id':None,'name':'材料.docx','document':word()}]
+    sources=[{'id':'r','role':'reference','name':'汇总.xlsx','document':sheet([['姓名','成绩'],['虚构用户',90],['虚构用户',80]])}]
+    result=asyncio.run(bundle_ai.check_bundle({'requirements':'核对成绩'},{'id':'001','display_name':'虚构用户'},{'scopeId':'s'},files,sources))
+    assert not result['passed'] and '同名' in result['summary']
+
+
+def test_multirow_headers_distinguish_basic_scores_and_ignore_styles():
+    from test_file_formats import zipped
+    book=Workbook();s=book.active;s.title='分数'
+    s.append(['身份','德育',None,'技能',None]);s.merge_cells('B1:C1');s.merge_cells('D1:E1')
+    s.append(['姓名','基本分','加分','基本分','加分']);s.append(['虚构用户',92,0,91,4])
+    output=BytesIO();book.save(output)
+    with ZipFile(BytesIO(output.getvalue())) as archive:
+        parts={name:archive.read(name) for name in archive.namelist()}
+    parts['xl/styles.xml']=b'<broken-styles/>'
+    result=bundle_ai.personal_reference(zipped(parts),'分数.xlsx','虚构用户')
+    assert result['row']==3
+    assert result['values']['德育 / 基本分']=='92'
+    assert result['values']['技能 / 基本分']=='91'
+    assert result['values']['技能 / 加分']=='4'
+
+
+def test_spreadsheet_material_name_horizontal_and_vertical():
+    from backend.named_reference import material_name
+    from backend.file_formats import inspect_file
+    for rows in [[['姓名','甲'],['成绩',90]],[['姓名','成绩'],['甲',90]]]:
+        f={'id':'u','name':'材料.xlsx','document':sheet(rows)}
+        assert material_name([f],{'u':inspect_file(f['document'],f['name'])})=='甲'
+
+
+def test_account_name_change_invalidates_pending_check(collection,monkeypatch):
+    client,headers,task_id=collection
+    uploaded(collection,[('材料.docx',word())])
+    async def check(*args):
+        with db.connection() as connection: connection.execute("UPDATE users SET display_name='更改姓名' WHERE id='001'")
+        return {'available':True,'passed':True,'summary':'通过','issues':[]}
+    monkeypatch.setattr(bundle_ai,'check_bundle',check)
+    result=client.post(f'/api/tasks/{task_id}/files/ai-submit',headers=headers['001'],json={'expected_revision':1})
+    assert result.status_code==409
+    assert client.get(f'/api/tasks/{task_id}/submissions',headers=headers['001']).json()==[]

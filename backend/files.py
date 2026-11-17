@@ -201,7 +201,7 @@ def my_files(task_id: str, user=Depends(current_user)):
         task = task_for(db, task_id, user)
         participant(task, user)
         rows = db.execute("SELECT * FROM user_files WHERE task_id=? AND user_id=? ORDER BY created,id", (task_id, user["id"])).fetchall()
-        return {"revision": revision(db, task_id, user["id"]), "files": [metadata(row) for row in rows]}
+        return {"revision": revision(db, task_id, user["id"]), "registered_name": user.get("display_name", ""), "files": [metadata(row) for row in rows]}
 
 
 @router.post("/tasks/{task_id}/my-files")
@@ -260,9 +260,10 @@ class BundleSubmit(BaseModel):
 
 
 def bundle_snapshot(db, task, user):
+    account = db.execute("SELECT display_name FROM users WHERE id=?", (user["id"],)).fetchone()
     own = [dict(r) for r in db.execute("SELECT * FROM user_files WHERE task_id=? AND user_id=? AND deleted=0 ORDER BY id", (task["id"], user["id"]))]
     sources = [dict(r) for r in db.execute("SELECT * FROM task_files WHERE task_id=? AND deleted=0 ORDER BY id", (task["id"],))]
-    binding = {"taskId": task["id"], "taskTitle": task["title"], "userId": user["id"],
+    binding = {"checkPolicy": 4, "registeredName": account[0] if account else "", "taskId": task["id"], "taskTitle": task["title"], "userId": user["id"],
                "draftRevision": revision(db, task["id"], user["id"]), "filesRevision": task["files_revision"],
                "requirementsSha256": digest(task["requirements"]), "published": task["published"],
                "reviewConfig": [task[k] for k in ("review_mode", "initial_reviewer_id", "final_reviewer_id", "review_revision")],
@@ -327,7 +328,7 @@ async def ai_submit_bundle(task_id: str, body: BundleSubmit, user=Depends(curren
         binding, files, sources = bundle_snapshot(db, task, user)
         if not files:
             raise ValueError("请至少上传一份材料")
-    result = await check_bundle(task, user, binding, files, sources)
+    result = await check_bundle(task, {**user, "display_name": binding["registeredName"]}, binding, files, sources)
     result["binding"] = binding
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -374,12 +375,13 @@ class BundleReview(BaseModel):
 
 
 def submitted_snapshot(db, item, task, extra):
+    account = db.execute("SELECT display_name FROM users WHERE id=?", (item["student_id"],)).fetchone()
     files = [dict(r) for r in db.execute("SELECT file_id AS id,name,mime,document,template_id FROM version_files "
                                         "WHERE submission_id=? AND version=? ORDER BY file_id", (item["id"], item["version"]))]
     if not files:
         raise HTTPException(422, "该版本不是多文件材料包")
     sources = [dict(r) for r in db.execute("SELECT * FROM task_files WHERE task_id=? AND deleted=0 ORDER BY id", (task["id"],))]
-    binding = {"taskId": task["id"], "userId": item["student_id"], "submissionId": item["id"], "version": item["version"],
+    binding = {"checkPolicy": 4, "registeredName": account[0] if account else "", "taskId": task["id"], "userId": item["student_id"], "submissionId": item["id"], "version": item["version"],
                "status": item["status"], "files": [metadata(r) for r in files], "sources": [metadata(r) for r in sources],
                "filesRevision": task["files_revision"], "reviewRevision": task["review_revision"],
                "requirements": digest(task["requirements"]), "extra": digest(extra)}
@@ -400,7 +402,7 @@ async def check_submitted_bundle(submission_id: str, body: BundleReview, user=De
             raise HTTPException(409, "材料版本已更新，请刷新")
         binding, files, sources = submitted_snapshot(db, item, task, body.requirement)
     review_task = {**task, "requirements": task["requirements"] + "\n补充审查要求：" + body.requirement}
-    result = await check_bundle(review_task, {"id": item["student_id"]}, binding, files, sources)
+    result = await check_bundle(review_task, {"id": item["student_id"], "display_name": binding["registeredName"]}, binding, files, sources)
     with connection() as db:
         latest = submission_for(db, submission_id, user)
         latest_task = task_for(db, item["task_id"], user)

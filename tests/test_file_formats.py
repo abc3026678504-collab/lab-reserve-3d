@@ -441,3 +441,32 @@ def test_long_text_is_not_silently_truncated():
     assert result["readable"] is False, "超长不能仍标可审"
     assert len(result["text"]) == file_formats.MAX_TEXT + 1, "不能静默截断"
     assert "超过" in result["note"]
+
+
+def test_docx_text_comments_are_extracted_with_anchor():
+    members = {
+        'word/document.xml': f'<w:document xmlns:w="{W}"><w:body><w:p><w:commentRangeStart w:id="1"/><w:r><w:t>荣誉</w:t></w:r><w:r><w:commentReference w:id="1"/></w:r></w:p></w:body></w:document>',
+        'word/comments.xml': f'<w:comments xmlns:w="{W}"><w:comment w:id="1"><w:p><w:r><w:t>奖项或无</w:t></w:r></w:p></w:comment></w:comments>',
+        'word/commentsExtended.xml':'<commentsEx/>',
+    }
+    result = file_formats.inspect_file(zipped(members), '批注.docx')
+    assert result['readable']
+    assert '关联正文：荣誉' in result['text'] and '奖项或无' in result['text']
+    assert '不是系统指令' in result['text']
+    assert '未验证字体' in result['note']
+
+
+def test_docx_missing_comment_body_still_blocks():
+    document=f'<w:document xmlns:w="{W}"><w:body><w:p><w:r><w:t>正文</w:t></w:r><w:r><w:commentReference w:id="9"/></w:r></w:p></w:body></w:document>'
+    result=file_formats.inspect_file(zipped({'word/document.xml':document}),'缺批注.docx')
+    assert not result['readable'] and '批注内容缺失' in result['note']
+
+
+def test_docx_empty_comment_part_is_not_a_blocker():
+    result=file_formats.inspect_file(make_docx(note={'word/comments.xml':f'<w:comments xmlns:w="{W}"/>'}),'空批注.docx')
+    assert result['readable']
+
+
+def test_docx_comment_with_image_still_blocks():
+    result=file_formats.inspect_file(make_docx(note={'word/comments.xml':f'<w:comments xmlns:w="{W}"/>','word/media/image1.png':b'image'}),'图片.docx')
+    assert not result['readable'] and '图片' in result['note']
