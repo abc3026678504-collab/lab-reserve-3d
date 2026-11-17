@@ -1,0 +1,649 @@
+"use strict";
+const root = document.querySelector("#app");
+const state = {
+  token: sessionStorage.getItem("token"),
+  user: null,
+  task: null,
+  draft: null,
+  item: null,
+};
+const labels = {
+  student: "用户",
+  admin: "管理员",
+  reviewer: "初审员",
+  final_reviewer: "终审员",
+  pending_initial: "待初审",
+  pending_final: "待终审",
+  returned: "退回修改",
+  approved: "已通过",
+};
+const esc = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const tag = (status) =>
+  '<span class="tag ' +
+  esc(status) +
+  '">' +
+  esc(labels[status] || status) +
+  "</span>";
+function notice(text, error = false) {
+  const box = document.querySelector("#notice");
+  box.textContent = text;
+  box.className = error ? "error" : "";
+  box.style.display = "block";
+  clearTimeout(notice.timer);
+  notice.timer = setTimeout(() => (box.style.display = "none"), 8000);
+}
+async function api(path, options = {}) {
+  const headers = { ...options.headers };
+  if (state.token) headers.Authorization = "Bearer " + state.token;
+  if (options.json) {
+    headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(options.json);
+    delete options.json;
+  }
+  const response = await fetch("/api" + path, { ...options, headers });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({ detail: "请求失败" }));
+    if (response.status === 401 && state.user) {
+      state.token = null;
+      sessionStorage.removeItem("token");
+      login();
+    }
+    const detail = data.detail;
+    throw new Error(
+      typeof detail === "string" ? detail : JSON.stringify(detail, null, 2),
+    );
+  }
+  return options.blob ? response.blob() : response.json();
+}
+async function download(path, name, method = "GET") {
+  const blob = await api(path, { method, blob: true });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function bind(selector, action) {
+  const element = document.querySelector(selector);
+  if (!element) return;
+  element.addEventListener(
+    element.tagName === "FORM" ? "submit" : "click",
+    async (event) => {
+      event.preventDefault();
+      const buttons =
+        element.tagName === "FORM"
+          ? [...element.querySelectorAll("button")]
+          : [element];
+      buttons.forEach((button) => (button.disabled = true));
+      try {
+        await action(event);
+      } catch (error) {
+        notice(error.message, true);
+      } finally {
+        buttons.forEach((button) => (button.disabled = false));
+      }
+    },
+  );
+}
+function table(headers, rows) {
+  return (
+    '<div class="table-wrap"><table><thead><tr>' +
+    headers.map((x) => "<th>" + esc(x) + "</th>").join("") +
+    "</tr></thead><tbody>" +
+    rows
+      .map(
+        (row) =>
+          "<tr>" + row.map((x) => "<td>" + x + "</td>").join("") + "</tr>",
+      )
+      .join("") +
+    "</tbody></table></div>"
+  );
+}
+function issues(rows) {
+  return rows.length
+    ? table(
+        ["字段", "当前填写", "参考值", "问题"],
+        rows.map((r) => [
+          esc(r.field),
+          esc(r.actual || "未填写"),
+          esc(r.expected),
+          r.kind === "missing" ? "缺少内容" : "内容不一致",
+        ]),
+      )
+    : '<p class="good">核对完成，字段与参考数据一致。</p>';
+}
+function shell(content) {
+  root.innerHTML =
+    '<div class="layout"><aside><div class="brand">班审通<span style="color:#9fb99c">.</span></div><button id="home">材料工作台</button><div class="account">' +
+    esc(labels[state.user.role]) +
+    " · " +
+    esc(state.user.id) +
+    '</div><button id="logout">退出</button></aside><main><div class="topline"><span>材料协作 / ' +
+    esc(labels[state.user.role]) +
+    "端</span><span>收集 · 核对 · 审核</span></div>" +
+    content +
+    "</main></div>";
+  bind("#home", home);
+  bind("#logout", () => {
+    state.token = null;
+    state.user = null;
+    sessionStorage.removeItem("token");
+    login();
+  });
+}
+function login() {
+  root.innerHTML =
+    '<div class="login"><section class="intro"><div>班审通 / 材料协作</div><h1>材料有序收齐，<br>每次修改有迹可循。</h1><p>从模板分发、个人填报到逐项审核，让材料处理更清晰。</p></section><form class="login-form" id="login"><div class="brand">欢迎回来</div><p class="muted">登录后进入你的材料工作台</p><label for="username">账号 / 用户编号</label><input id="username" autocomplete="username" required><label for="password">密码</label><input id="password" type="password" autocomplete="current-password" required><button class="primary">登录工作台</button><p class="help">账号由管理员统一配置，请使用分配给你的账号。</p></form></div>';
+  bind("#login", async () => {
+    const result = await api("/login", {
+      method: "POST",
+      json: {
+        username: document.querySelector("#username").value,
+        password: document.querySelector("#password").value,
+      },
+    });
+    state.token = result.token;
+    state.user = result.user;
+    sessionStorage.setItem("token", result.token);
+    await home();
+  });
+}
+async function home() {
+  const tasks = await api("/tasks");
+  state.task = null;
+  shell(
+    '<div class="heading"><div><h1>材料工作台</h1><p class="muted">查看收集任务，接着完成手边的材料。</p></div>' +
+      (state.user.role === "admin"
+        ? '<button id="new" class="primary">＋ 新建收集任务</button>'
+        : "") +
+      '</div><div class="stats"><div class="stat"><small>收集任务</small><strong>' +
+      tasks.length +
+      '</strong></div><div class="stat"><small>已发布</small><strong>' +
+      tasks.filter((t) => t.published).length +
+      "</strong></div></div><h2>全部任务</h2>" +
+      (tasks.length
+        ? tasks
+            .map(
+              (t) =>
+                '<section class="card task"><div class="row spread"><div><h2>' +
+                esc(t.title) +
+                '</h2><p class="muted">' +
+                esc(t.requirements || "按模板完成材料并提交审核") +
+                "</p></div><div>" +
+                tag(t.published ? "已发布" : "待发布") +
+                ' <button data-task="' +
+                esc(t.id) +
+                '">打开任务 →</button></div></div></section>',
+            )
+            .join("")
+        : '<section class="card empty">暂无收集任务' +
+          (state.user.role === "admin"
+            ? "，点击上方按钮创建。"
+            : "，管理员发布后将在这里显示。") +
+          "</section>"),
+  );
+  bind("#new", newTask);
+  document
+    .querySelectorAll("[data-task]")
+    .forEach((b) =>
+      bind('[data-task="' + b.dataset.task + '"]', () =>
+        openTask(b.dataset.task),
+      ),
+    );
+}
+function newTask() {
+  shell(
+    '<div class="heading"><div><h1>新建收集任务</h1><p class="muted">导入模板和汇总数据，确认字段后发布。</p></div></div><form id="create" class="card"><label for="title">任务名称</label><input id="title" name="title" required placeholder="例如：年度信息核对"><label for="requirements">填写要求</label><textarea id="requirements" name="requirements" placeholder="说明材料范围、格式要求与注意事项"></textarea><div class="fields"><div><label for="template">Word 收集模板</label><input id="template" name="template" type="file" accept=".docx" required></div><div><label for="roster">Excel 汇总表</label><input id="roster" name="roster" type="file" accept=".xlsx" required></div></div><p class="help">模板使用两列表格与 {{用户编号}} 等占位符。Excel 编号列使用文本格式，兼容“学号”列。</p><button id="preview" type="button">解析文件并匹配字段</button><div id="mapping"></div><div id="preview-data"></div><button id="create-button" class="primary actions" disabled>保存收集任务</button></form>',
+  );
+  let fields = [];
+  const invalidate = () => {
+    fields = [];
+    document.querySelector("#mapping").innerHTML = "";
+    document.querySelector("#preview-data").innerHTML = "";
+    document.querySelector("#create-button").disabled = true;
+  };
+  document
+    .querySelectorAll("input[type=file]")
+    .forEach((input) => input.addEventListener("change", invalidate));
+  bind("#preview", async () => {
+    const form = document.querySelector("#create");
+    if (!form.reportValidity()) return;
+    const data = await api("/tasks/preview", {
+      method: "POST",
+      body: new FormData(form),
+    });
+    fields = data.fields;
+    document.querySelector("#mapping").innerHTML =
+      '<div class="divider"></div><h2>字段对应关系</h2><div class="fields">' +
+      fields
+        .map(
+          (f, i) =>
+            '<div><label for="map' +
+            i +
+            '">' +
+            esc(f) +
+            '</label><select id="map' +
+            i +
+            '">' +
+            data.columns
+              .map(
+                (c) =>
+                  "<option " +
+                  (c === data.suggestedMapping[f] ? "selected" : "") +
+                  ">" +
+                  esc(c) +
+                  "</option>",
+              )
+              .join("") +
+            "</select></div>",
+        )
+        .join("") +
+      "</div>";
+    document.querySelector("#preview-data").innerHTML =
+      (data.issues.length
+        ? '<div class="note">' +
+          data.issues
+            .map((r) => "第 " + r.row + " 行 · " + esc(r.errors.join("；")))
+            .join("<br>") +
+          "</div>"
+        : "") +
+      '<h3 class="actions">数据预览 · ' +
+      data.rows.length +
+      " 人</h3>" +
+      table(
+        data.columns,
+        data.rows.map((row) => data.columns.map((c) => esc(row[c]))),
+      );
+    document.querySelector("#create-button").disabled = data.issues.some(
+      (x) => x.severity !== "warning",
+    );
+  });
+  bind("#create", async () => {
+    if (!fields.length) throw new Error("请先解析文件");
+    const form = new FormData(document.querySelector("#create"));
+    form.set(
+      "mapping",
+      JSON.stringify(
+        Object.fromEntries(
+          fields.map((f, i) => [f, document.querySelector("#map" + i).value]),
+        ),
+      ),
+    );
+    const result = await api("/tasks", { method: "POST", body: form });
+    notice("任务已保存，可检查数据后发布。");
+    await openTask(result.id);
+  });
+}
+async function openTask(id) {
+  state.task = await api("/tasks/" + id);
+  const items = await api("/tasks/" + id + "/submissions");
+  if (state.user.role === "student") await userTask(items[0]);
+  else await managerTask(items);
+}
+function taskHeading() {
+  return (
+    '<div class="heading"><div><h1>' +
+    esc(state.task.title) +
+    '</h1><p class="muted">' +
+    esc(state.task.requirements || "请核对并提交本次材料") +
+    "</p></div>" +
+    tag(state.task.published ? "已发布" : "待发布") +
+    "</div>"
+  );
+}
+async function userTask(item) {
+  state.item = item || null;
+  state.draft = null;
+  try {
+    state.draft = await api("/tasks/" + state.task.id + "/draft");
+  } catch (e) {
+    if (!e.message.includes("尚未保存草稿")) throw e;
+  }
+  const locked = item && !["returned"].includes(item.status);
+  const row = state.task.roster[0];
+  const visible = Object.keys(row).filter(
+    (k) => !(k === "学号" && row["用户编号"]),
+  );
+  shell(
+    taskHeading() +
+      '<div class="grid"><div><section class="card"><div class="row spread"><h2>我的材料</h2>' +
+      (item ? tag(item.status) : tag("待填写")) +
+      '</div><p>下载模板填写，或直接上传本人 Word / Excel 材料。</p><button id="template-download">下载 Word 模板</button><form id="upload"><label for="document">上传材料</label><input id="document" name="document" type="file" accept=".docx,.xlsx" required ' +
+      (locked ? "disabled" : "") +
+      '><p class="help">支持 .docx、.xlsx，最大 10 MB。Excel 需仅包含本人一行数据。</p><button class="primary" ' +
+      (locked ? "disabled" : "") +
+      '>上传并保存草稿</button></form><div class="actions row"><button id="draft-download" ' +
+      (!state.draft ? "disabled" : "") +
+      '>下载当前草稿</button><button id="precheck" ' +
+      (!state.draft ? "disabled" : "") +
+      '>核对材料</button><button id="submit" class="primary" ' +
+      (!state.draft || locked ? "disabled" : "") +
+      ">" +
+      (item?.status === "returned" ? "修改后重新提交" : "提交审核") +
+      '</button></div><p id="draft-status" class="help">' +
+      (state.draft
+        ? "已保存草稿 · 修订 " + state.draft.revision
+        : "上传后可保存、核对并提交。") +
+      '</p><div id="check-result"></div></section><section class="card"><h2>修改与填报助手</h2><div id="editor"></div><form id="reference"><label for="reference-file">个人参考资料</label><input id="reference-file" name="reference" type="file" accept=".docx,.xlsx" required><button class="actions" ' +
+      (!state.draft || locked ? "disabled" : "") +
+      '>保存参考资料</button></form><form id="suggest"><label for="requirement">需要怎样修改？</label><textarea id="requirement" required placeholder="例如：按参考资料补齐信息，字号统一为 12 磅"></textarea><button class="actions" ' +
+      (!state.draft || locked ? "disabled" : "") +
+      '>获取 AI 修改建议</button></form><div id="suggestion"></div></section></div><div><section class="card"><h2>本次参考数据</h2>' +
+      table(
+        ["字段", "内容"],
+        visible.map((k) => [esc(k), esc(row[k])]),
+      ) +
+      '</section><section class="card"><h2>审核进度与历史</h2><div id="history">' +
+      (item ? "加载中…" : "提交后可在这里查看审核进度。") +
+      "</div></section></div></div>",
+  );
+  const base = "/tasks/" + state.task.id;
+  bind("#template-download", () =>
+    download(base + "/template", "收集模板.docx"),
+  );
+  bind("#draft-download", () =>
+    download(base + "/draft/document", "我的材料.docx"),
+  );
+  bind("#upload", async () => {
+    const form = new FormData(document.querySelector("#upload"));
+    form.set("expected_revision", state.draft?.revision || 0);
+    await api(base + "/draft", { method: "PUT", body: form });
+    await openTask(state.task.id);
+    notice("草稿已保存");
+  });
+  bind("#reference", async () => {
+    await api(base + "/draft/reference", {
+      method: "PUT",
+      body: new FormData(document.querySelector("#reference")),
+    });
+    notice("个人参考资料已保存");
+  });
+  bind("#precheck", async () => {
+    const blob = await api(base + "/draft/document", { blob: true });
+    const form = new FormData();
+    form.set("document", blob, "draft.docx");
+    const result = await api(base + "/precheck", {
+      method: "POST",
+      body: form,
+    });
+    document.querySelector("#check-result").innerHTML =
+      '<div class="divider"></div>' + issues(result.issues);
+  });
+  bind("#submit", async () => {
+    const blob = await api(base + "/draft/document", { blob: true });
+    const form = new FormData();
+    form.set("document", blob, "draft.docx");
+    form.set("expected_version", item?.version || 0);
+    await api(base + "/submissions", { method: "POST", body: form });
+    await openTask(state.task.id);
+    notice("材料已提交，等待初审。");
+  });
+  if (state.draft && !locked) {
+    const data = await api(base + "/draft/fields");
+    const keys = Object.keys(data.fields);
+    document.querySelector("#editor").innerHTML =
+      '<form id="edit"><p class="help">可直接编辑字段后保存，再提交审核。</p><div class="fields">' +
+      keys
+        .map(
+          (k, i) =>
+            '<div><label for="field' +
+            i +
+            '">' +
+            esc(k) +
+            '</label><input id="field' +
+            i +
+            '" value="' +
+            esc(data.fields[k]) +
+            '" ' +
+            (["学号", "用户编号"].includes(k) ? "disabled" : "") +
+            "></div>",
+        )
+        .join("") +
+      '</div><button class="actions">保存字段修改</button></form>';
+    bind("#edit", async () => {
+      const changes = Object.fromEntries(
+        keys
+          .filter((k) => !["学号", "用户编号"].includes(k))
+          .map((k) => [
+            k,
+            document.querySelector("#field" + keys.indexOf(k)).value,
+          ]),
+      );
+      await api(base + "/draft/apply", {
+        method: "POST",
+        json: { expected_revision: data.revision, changes },
+      });
+      await openTask(state.task.id);
+      notice("字段修改已保存");
+    });
+  }
+  bind("#suggest", async () => {
+    const data = await api(base + "/draft/suggest", {
+      method: "POST",
+      json: { requirement: document.querySelector("#requirement").value },
+    });
+    if (!data.available) {
+      document.querySelector("#suggestion").innerHTML =
+        '<div class="note">' + esc(data.reason) + "</div>";
+      return;
+    }
+    const before = await api(base + "/draft/fields");
+    document.querySelector("#suggestion").innerHTML =
+      '<div class="note">' +
+      esc(data.explanation) +
+      "</div>" +
+      table(
+        ["字段", "修改前", "建议值"],
+        Object.entries(data.changes).map(([k, v]) => [
+          esc(k),
+          esc(before.fields[k]),
+          esc(v),
+        ]),
+      ) +
+      (data.font_size ? "<p>字号调整为 " + data.font_size + " 磅</p>" : "") +
+      '<button id="apply" class="primary actions">确认并保存建议</button>';
+    bind("#apply", async () => {
+      await api(base + "/draft/apply", {
+        method: "POST",
+        json: {
+          expected_revision: data.revision,
+          changes: data.changes,
+          font_size: data.font_size,
+        },
+      });
+      await openTask(state.task.id);
+      notice("修改已保存");
+    });
+  });
+  if (item) {
+    const detail = await api("/submissions/" + item.id);
+    renderHistory(detail, "#history");
+  }
+}
+function renderHistory(item, selector) {
+  document.querySelector(selector).innerHTML =
+    "<p>" +
+    tag(item.status) +
+    " · 第 " +
+    item.version +
+    " 版</p>" +
+    item.reviews
+      .map(
+        (r) =>
+          '<div class="history"><strong>' +
+          esc(r.stage === "initial" ? "初审" : "终审") +
+          " · " +
+          (r.decision === "return" ? "退回" : "通过") +
+          "</strong><p>" +
+          esc(r.opinion || "审核通过") +
+          "</p><small>" +
+          esc(new Date(r.created).toLocaleString()) +
+          "</small></div>",
+      )
+      .join("") +
+    '<div class="row">' +
+    item.versions
+      .map(
+        (v) =>
+          '<button data-version="' +
+          v.version +
+          '">下载第 ' +
+          v.version +
+          " 版</button>",
+      )
+      .join("") +
+    "</div>";
+  document
+    .querySelectorAll("[data-version]")
+    .forEach((b) =>
+      bind('[data-version="' + b.dataset.version + '"]', () =>
+        download(
+          "/submissions/" + item.id + "/versions/" + b.dataset.version,
+          "材料-v" + b.dataset.version + ".docx",
+        ),
+      ),
+    );
+}
+async function managerTask(items) {
+  const admin = state.user.role === "admin";
+  const counts = {
+    submitted: items.length,
+    approved: items.filter((x) => x.status === "approved").length,
+  };
+  shell(
+    taskHeading() +
+      '<div class="stats"><div class="stat"><small>收集人数</small><strong>' +
+      state.task.roster.length +
+      '</strong></div><div class="stat"><small>已提交</small><strong>' +
+      counts.submitted +
+      '</strong></div><div class="stat"><small>已通过</small><strong>' +
+      counts.approved +
+      '</strong></div></div><section class="card"><div class="row spread"><h2>任务操作</h2><div class="row">' +
+      (admin
+        ? '<button id="publish" class="primary" ' +
+          (state.task.published ? "disabled" : "") +
+          '>发布给用户</button><button id="generate-preview">预览批量生成</button><button id="generate">打包下载个人 Word</button>'
+        : "") +
+      '<button id="export">导出审核汇总</button></div></div><div id="generation"></div></section><section class="card"><div class="row spread"><h2>材料收集与审核</h2><select id="filter" style="width:180px"><option value="">全部状态</option><option value="unsubmitted">未提交</option><option value="pending_initial">待初审</option><option value="pending_final">待终审</option><option value="returned">退回修改</option><option value="approved">已通过</option></select></div><div id="submission-list"></div></section><div id="review-panel"></div>',
+  );
+  const base = "/tasks/" + state.task.id;
+  const list = () => {
+    const filter = document.querySelector("#filter").value;
+    const rows = state.task.roster
+      .map((r) => ({ r, item: items.find((x) => x.student_id === r["学号"]) }))
+      .filter((x) => !filter || (x.item?.status || "unsubmitted") === filter);
+    document.querySelector("#submission-list").innerHTML = table(
+      ["用户编号", "姓名", "状态", "版本", "操作"],
+      rows.map(({ r, item }) => [
+        esc(r["用户编号"] || r["学号"]),
+        esc(r["姓名"] || "—"),
+        item ? tag(item.status) : tag("未提交"),
+        item ? item.version : "—",
+        item
+          ? '<button data-review="' + item.id + '">查看材料</button>'
+          : "等待提交",
+      ]),
+    );
+    document
+      .querySelectorAll("[data-review]")
+      .forEach((b) =>
+        bind('[data-review="' + b.dataset.review + '"]', () =>
+          reviewPanel(b.dataset.review),
+        ),
+      );
+  };
+  list();
+  document.querySelector("#filter").addEventListener("change", list);
+  bind("#publish", async () => {
+    await api(base + "/publish", { method: "POST" });
+    await openTask(state.task.id);
+    notice("任务已发布");
+  });
+  bind("#generate-preview", async () => {
+    const rows = await api(base + "/generation-preview");
+    document.querySelector("#generation").innerHTML =
+      '<div class="divider"></div>' +
+      table(
+        ["用户编号", "结果", "填入内容"],
+        rows.map((r) => [
+          esc(r.userId),
+          r.status === "ready"
+            ? tag("可生成")
+            : '<span class="tag failed">' + esc(r.error) + "</span>",
+          esc(
+            Object.entries(r.values)
+              .map(([k, v]) => k + "：" + v)
+              .join(" / "),
+          ),
+        ]),
+      );
+  });
+  bind("#generate", () => download(base + "/generate", "个人材料.zip", "POST"));
+  bind("#export", () => download(base + "/export", "审核汇总.xlsx"));
+}
+async function reviewPanel(id) {
+  const item = await api("/submissions/" + id);
+  const stage = state.user.role === "reviewer" ? "initial" : "final";
+  const allowed =
+    (state.user.role === "reviewer" || state.user.role === "final_reviewer") &&
+    item.status === "pending_" + stage;
+  document.querySelector("#review-panel").innerHTML =
+    '<div class="grid"><section class="card"><h2>材料核对 · ' +
+    esc(item.student_id) +
+    "</h2>" +
+    issues(item.issues) +
+    '<form id="ai-review"><label for="review-requirement">补充审查要求</label><textarea id="review-requirement" required placeholder="输入需要 AI 辅助检查的具体要求"></textarea><button class="actions">辅助审查</button></form><div id="ai-result"></div><form id="review-form"><label for="opinion">审核意见</label><textarea id="opinion" placeholder="退回时请明确说明需要修改的内容"></textarea><div class="row actions"><button id="approve" class="primary" type="button" ' +
+    (!allowed ? "disabled" : "") +
+    '>审核通过</button><button id="return" class="danger" type="button" ' +
+    (!allowed ? "disabled" : "") +
+    ">退回修改</button></div>" +
+    (!allowed ? '<p class="help">当前角色或材料阶段不支持执行审核。</p>' : "") +
+    '</form></section><section class="card"><h2>提交与审核记录</h2><div id="review-history"></div></section></div>';
+  renderHistory(item, "#review-history");
+  document
+    .querySelector("#review-panel")
+    .scrollIntoView({ behavior: "smooth", block: "start" });
+  for (const decision of ["approve", "return"])
+    bind("#" + decision, async () => {
+      const opinion = document.querySelector("#opinion").value;
+      if (decision === "return" && !opinion.trim())
+        throw new Error("请填写退回意见");
+      await api("/submissions/" + id + "/reviews", {
+        method: "POST",
+        json: { expected_version: item.version, stage, decision, opinion },
+      });
+      await openTask(state.task.id);
+      notice(decision === "return" ? "已退回，等待用户修改" : "审核已通过");
+    });
+  bind("#ai-review", async () => {
+    const result = await api("/submissions/" + id + "/ai-check", {
+      method: "POST",
+      json: {
+        requirement: document.querySelector("#review-requirement").value,
+      },
+    });
+    document.querySelector("#ai-result").innerHTML =
+      '<div class="note">' +
+      esc(result.ai.available ? result.ai.explanation : result.ai.reason) +
+      "</div>";
+  });
+}
+(async () => {
+  if (state.token) {
+    try {
+      state.user = await api("/me");
+      await home();
+    } catch (e) {
+      login();
+      notice(e.message, true);
+    }
+  } else login();
+})();

@@ -13,6 +13,7 @@ from fastapi.responses import Response, JSONResponse
 from pydantic import BaseModel, Field
 
 from .db import connection, initialize, decode_task
+from .uploads import prepare_submission
 from .documents import (read_roster, template_fields, fill_template, read_fields,
                         compare_fields, export_xlsx, MAX_SIZE)
 
@@ -147,6 +148,12 @@ async def create_task(title: str = Form(...), requirements: str = Form(""),
     field_map = json.loads(mapping)
     if not isinstance(field_map, dict) or set(field_map) != set(fields):
         raise ValueError("每个模板字段必须有列映射")
+    identity_fields = {"用户编号", "学号"} & set(fields)
+    if not identity_fields:
+        raise ValueError("模板必须包含用户编号或学号字段")
+    identity_column = "用户编号" if "用户编号" in headers else "学号"
+    if any(field_map[field] != identity_column for field in identity_fields):
+        raise ValueError("身份字段必须映射到汇总表的用户编号或学号列")
     if any(column not in headers for column in field_map.values()):
         raise ValueError("映射引用了不存在的列")
     if any(issue.get("severity") != "warning" for issue in issues):
@@ -167,7 +174,7 @@ def publish(task_id: str, user=Depends(current_user)):
         registered = {r["id"] for r in db.execute("SELECT id FROM users WHERE role='student'")}
         missing = [r["学号"] for r in task["roster"] if r["学号"] not in registered]
         if missing:
-            raise HTTPException(422, {"message": "学生账号未创建", "studentIds": missing})
+            raise HTTPException(422, {"message": "用户账号未创建", "studentIds": missing})
         db.execute("UPDATE tasks SET published=1 WHERE id=?", (task_id,))
     return {"published": True}
 
@@ -193,7 +200,7 @@ def download_template(task_id: str, user=Depends(current_user)):
 def mapped_values(task, student_id):
     row = next((r for r in task["roster"] if r["学号"] == student_id), None)
     if row is None:
-        raise HTTPException(404, "学生不在任务名单")
+        raise HTTPException(404, "用户不在任务名单")
     return {field: row[column] for field, column in task["mapping"].items()}
 
 
@@ -222,7 +229,8 @@ async def precheck(task_id: str, document: UploadFile = File(...), user=Depends(
     require(user, ["student"])
     with connection() as db:
         task = task_for(db, task_id, user)
-    actual = read_fields(await read_upload(document))
+    data = prepare_submission(await read_upload(document), document.filename, task, user["id"])
+    actual = read_fields(data)
     return {"issues": compare_fields(actual, mapped_values(task, user["id"])), "source": "rules"}
 
 
@@ -231,10 +239,10 @@ async def submit(task_id: str, document: UploadFile = File(...),
                  expected_version: int = Form(0), user=Depends(current_user)):
     require(user, ["student"])
     data = await read_upload(document)
-    read_fields(data)
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
-        task_for(db, task_id, user)
+        task = task_for(db, task_id, user)
+        data = prepare_submission(data, document.filename, task, user["id"])
         old = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
                          (task_id, user["id"])).fetchone()
         if old and (old["status"] != "returned" or old["version"] != expected_version):
@@ -321,7 +329,7 @@ def export(task_id: str, user=Depends(current_user)):
     require(user, ["admin", "reviewer", "final_reviewer"])
     with connection() as db:
         task = task_for(db, task_id, user)
-        rows = [["学号", "审核状态", "版本", "审核意见"]]
+        rows = [["用户编号", "审核状态", "版本", "审核意见"]]
         for student in task["roster"]:
             item = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
                               (task_id, student["学号"])).fetchone()
@@ -343,10 +351,10 @@ async def save_draft(task_id: str, document: UploadFile = File(...),
                      expected_revision: int = Form(0), user=Depends(current_user)):
     require(user, ["student"])
     data = await read_upload(document)
-    read_fields(data)
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
-        task_for(db, task_id, user)
+        task = task_for(db, task_id, user)
+        data = prepare_submission(data, document.filename, task, user["id"])
         submission = db.execute("SELECT status FROM submissions WHERE task_id=? AND student_id=?",
                                 (task_id, user["id"])).fetchone()
         if submission and submission["status"] != "returned":
@@ -400,8 +408,8 @@ async def save_reference(task_id: str, reference: UploadFile = File(...),
         values = rows[0]
     else:
         values = read_fields(data)
-        if values.get("学号") != user["id"]:
-            raise HTTPException(422, "个人参考材料的学号必须与本人一致")
+        if values.get("用户编号", values.get("学号")) != user["id"]:
+            raise HTTPException(422, "个人参考材料的用户编号必须与本人一致")
     with connection() as db:
         task_for(db, task_id, user)
         result = db.execute("UPDATE drafts SET reference=?,updated=? WHERE task_id=? AND student_id=?",
@@ -471,3 +479,35 @@ async def ai_check(submission_id: str, body: AIRequest, user=Depends(current_use
     suggestion = await suggest(body.requirement, actual, expected)
     return {"version": item["version"], "issues": compare_fields(actual, expected),
             "ai": suggestion}
+
+
+@app.get("/api/tasks/{task_id}/generation-preview")
+def generation_preview(task_id: str, user=Depends(current_user)):
+    require(user, ["admin"])
+    with connection() as db:
+        task = task_for(db, task_id, user)
+    results = []
+    for row in task["roster"]:
+        values = mapped_values(task, row["学号"])
+        missing = [field for field, value in values.items() if not value]
+        results.append({"userId": row["学号"], "values": values,
+                        "status": "failed" if missing else "ready",
+                        "error": "缺少字段 " + "、".join(missing) if missing else ""})
+    return results
+
+
+@app.get("/api/tasks/{task_id}/draft/fields")
+def draft_fields(task_id: str, user=Depends(current_user)):
+    require(user, ["student"])
+    with connection() as db:
+        task_for(db, task_id, user)
+        row = db.execute("SELECT document,revision FROM drafts WHERE task_id=? AND student_id=?",
+                         (task_id, user["id"])).fetchone()
+        if row is None:
+            raise HTTPException(404, "尚未保存草稿")
+    return {"fields": read_fields(row["document"]), "revision": row["revision"]}
+
+
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parents[1] / "frontend", html=True), name="web")

@@ -1,6 +1,6 @@
 # 班审通
 
-班级材料收集与分步审核后端，供成员 A 的学生端和成员 B 的管理端接入。
+面向通用材料收集与审核的应用，包含用户端、管理端及同源后端。
 
 ## 本地运行
 
@@ -13,14 +13,14 @@ python -m venv .venv
 .venv/Scripts/python -m backend.manage user --username admin --role admin
 .venv/Scripts/python -m backend.manage user --username first --role reviewer
 .venv/Scripts/python -m backend.manage user --username last --role final_reviewer
-.venv/Scripts/python -m backend.manage user --username 001 --role student
-.venv/Scripts/python -m backend.manage user --username 002 --role student
+.venv/Scripts/python -m backend.manage user --username 001 --role user
+.venv/Scripts/python -m backend.manage user --username 002 --role user
 .venv/Scripts/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ~~~
 
 创建账号时交互输入密码。默认数据存放在被 Git 忽略的 private-data 目录，可以用 BANSHEN_DATA_DIR 指定独立目录。示例文件生成于 private-data/examples，全部为虚构资料。
 
-打开 http://127.0.0.1:8000/docs 可以浏览和试调接口，http://127.0.0.1:8000/openapi.json 提供机器可读的接口契约。登录获得 token 后，在请求头传 Authorization: Bearer <token>。
+打开 http://127.0.0.1:8000 使用用户端和管理端。打开 http://127.0.0.1:8000/docs 可以浏览和试调接口，http://127.0.0.1:8000/openapi.json 提供机器可读的接口契约。登录获得 token 后，在请求头传 Authorization: Bearer <token>。
 
 ~~~powershell
 .venv/Scripts/python -m pytest -q
@@ -28,15 +28,15 @@ python -m venv .venv
 
 ## 已实现
 
-- 角色登录、学生数据隔离、管理员任务归属检查。
-- Word/Excel 预览、字段映射、发布、批量生成和逐人失败清单。
+- 角色登录、用户数据隔离、管理员任务归属检查。
+- Word/Excel 上传、字段映射、发布、批量生成预览和逐人失败清单。
 - 个人草稿、参考附件、规则预检、提交版本、初审、终审、退回和重交。
 - 审核历史、旧版本下载、Excel 汇总导出。
 - 可选的模型建议、修改确认和管理端 AI 检查，模型故障时保留规则检查和人工路径。
 
 首版支持 .docx 两列表格，左侧为字段名，右侧为值。模板右侧使用 {{学号}}、{{姓名}} 等占位符。Excel 第一行是唯一且非空的列名，学号使用文本单元格。公式需要先转换为值。批量包内 results.json 记录学号和文件名的对应关系。
 
-首版为单班级实例，reviewer 与 final_reviewer 可审核本实例的全部任务。admin 管理自己创建的任务。重新提交统一从初审开始。页面由 A、B 开发，目前通过业务接口验证流程。
+首版为单组织实例，reviewer 与 final_reviewer 可审核本组织实例的全部任务。admin 管理自己创建的任务。重新提交统一从初审开始。用户端和管理端已实现，可从根地址登录使用。
 
 ## 外部模型配置
 
@@ -50,6 +50,14 @@ python -m venv .venv
 
 ## 团队与交付
 
-组长负责约 65% 的代码工作，A 负责学生端约 17%，B 负责管理端约 18%。详见 [开发任务书](班审通开发任务书.md)、[接口与联调说明](docs/接口与联调.md) 和 [协作约定](AGENTS.md)。
+组长负责约 65% 的代码工作，A 负责用户端约 17%，B 负责管理端约 18%。详见 [开发任务书](班审通开发任务书.md)、[接口与联调说明](docs/接口与联调.md) 和 [协作约定](AGENTS.md)。
 
-按组长最新指示，开发与验证由 Codex 完成，Claude 辅助少量测试代码，DeepSeek 辅助边界检查，Qoder 负责提交环节。实际使用过程见 [开发记录](docs/开发记录.md)。Qoder Sites 公网部署、前端完整流程和赛事作品帖仍待完成。
+按组长最新指示，开发与验证由 Codex 完成，Claude 辅助少量测试代码，DeepSeek 辅助边界检查，Qoder 负责提交环节。实际使用过程见 [开发记录](docs/开发记录.md)。Qoder Sites 公网部署和赛事作品帖仍待完成。
+
+## 用户端和管理端
+
+使用无构建依赖的 HTML/CSS/JavaScript，静态页面由 FastAPI 同源提供，接口鉴权与角色校验仍在服务端执行。用户上传的 .xlsx 会转换为任务 Word 模板后进入草稿与审核流程，.docx 会验证本人身份后保留原文件。
+
+模板及汇总表支持“用户编号”字段，兼容历史“学号”字段。数据库与部分接口保留 student_id、studentId 和 student 角色代码，以兼容已有记录。创建新普通用户使用 --role user；界面统一显示为用户。
+
+当前本地演示运行在 http://127.0.0.1:8001，使用隔离的 private-data/ui-demo 数据。演示账号为 admin、reviewer、final、001、002，密码统一为 Demo2026!，仅用于本机虚构资料演示。常规启动使用 8000 和自己创建的账号。

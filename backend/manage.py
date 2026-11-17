@@ -21,20 +21,20 @@ def fixtures():
     folder = Path("private-data/examples")
     folder.mkdir(parents=True, exist_ok=True)
     document = Document()
-    document.add_heading("虚构学生综测材料", 0)
+    document.add_heading("虚构用户信息材料", 0)
     table = document.add_table(rows=0, cols=2)
-    for field in ["学号", "姓名", "综测成绩"]:
+    for field in ["用户编号", "姓名", "培训学时"]:
         cells = table.add_row().cells
         cells[0].text = field
         cells[1].text = "{{" + field + "}}"
     document.save(folder / "template.docx")
     for name, rows in {
-        "normal": [["001", "示例同学甲", 89.5], ["002", "示例同学乙", 0]],
-        "invalid": [["001", "示例同学甲", 89.5], ["001", "重复记录", 90], ["", "缺少学号", 20]],
+        "normal": [["001", "示例用户甲", 89.5], ["002", "示例用户乙", 0]],
+        "invalid": [["001", "示例用户甲", 89.5], ["001", "重复记录", 90], ["", "缺少编号", 20]],
     }.items():
         workbook = Workbook()
         sheet = workbook.active
-        sheet.append(["学号", "姓名", "综测成绩"])
+        sheet.append(["用户编号", "姓名", "培训学时"])
         for row in rows:
             sheet.append(row)
         workbook.save(folder / (name + ".xlsx"))
@@ -45,12 +45,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["examples", "user"])
     parser.add_argument("--username")
-    parser.add_argument("--role", choices=["student", "admin", "reviewer", "final_reviewer"])
+    parser.add_argument("--role", choices=["user", "student", "admin", "reviewer", "final_reviewer"])
     args = parser.parse_args()
     if args.action == "examples":
         fixtures()
     else:
         if not args.username or not args.role:
             parser.error("创建账号需要 --username 和 --role")
-        create_user(args.username, args.role, getpass.getpass("请输入密码（至少8位）: "))
+        create_user(args.username, "student" if args.role == "user" else args.role, getpass.getpass("请输入密码（至少8位）: "))
         print("账号创建成功")

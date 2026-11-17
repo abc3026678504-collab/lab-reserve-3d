@@ -40,15 +40,17 @@ def read_roster(data):
         sheet = workbook.active
         rows = sheet.iter_rows()
         headers = [str(cell.value or "").strip() for cell in next(rows, [])]
-        if "学号" not in headers or len(headers) != len(set(headers)) or "" in headers:
-            raise ValueError("表头必须包含学号，且不得为空或重复")
+        if not ({"学号", "用户编号"} & set(headers)) or len(headers) != len(set(headers)) or "" in headers:
+            raise ValueError("表头必须包含用户编号（兼容学号），且不得为空或重复")
+        identity_column = "用户编号" if "用户编号" in headers else "学号"
         roster, issues, seen = [], [], set()
         for number, cells in enumerate(rows, 2):
             if all(cell.value is None for cell in cells):
                 continue
             values = {key: str(cell.value).strip() if cell.value is not None else ""
                       for key, cell in zip(headers, cells)}
-            student_id = values["学号"]
+            student_id = values[identity_column]
+            values["学号"] = student_id
             errors = []
             if not student_id:
                 errors.append("缺少学号")
@@ -56,7 +58,7 @@ def read_roster(data):
                 errors.append("重复学号")
             if any(cell.data_type == "f" for cell in cells):
                 errors.append("请将公式转换为值后上传")
-            if student_id and cells[headers.index("学号")].data_type != "s":
+            if student_id and cells[headers.index(identity_column)].data_type != "s":
                 errors.append("学号必须使用文本单元格，以保留前导零")
             seen.add(student_id)
             if errors:
@@ -143,7 +145,7 @@ def compare_fields(actual, expected):
     for field, expected_value in expected.items():
         actual_value = actual.get(field, "")
         same = actual_value == expected_value
-        if field != "学号" and actual_value and expected_value:
+        if field not in ("学号", "用户编号") and actual_value and expected_value:
             try:
                 same = Decimal(actual_value) == Decimal(expected_value)
             except InvalidOperation:
@@ -171,7 +173,7 @@ def export_xlsx(rows):
 def apply_changes(data, changes, font_size=None):
     from docx.shared import Pt
     actual = read_fields(data)
-    if any(field not in actual or field == "学号" for field in changes):
+    if any(field not in actual or field in ("学号", "用户编号") for field in changes):
         raise ValueError("修改字段不存在或试图修改学号")
     document = open_document(data)
     for table in document.tables:

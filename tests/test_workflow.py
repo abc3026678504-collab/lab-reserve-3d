@@ -133,3 +133,31 @@ def test_final_cannot_skip_initial(setup):
     decision = {"expected_version": 1, "stage": "final", "decision": "approve"}
     assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["last"], json=decision).status_code == 409
     assert client.post(f"/api/submissions/{sid}/reviews", headers=headers["first"], json=decision).status_code == 403
+
+def test_excel_upload_normal_entrypoints(setup):
+    client, headers, task_id, template = setup
+    workbook = Workbook()
+    workbook.active.append(["学号", "姓名", "综测成绩"])
+    workbook.active.append(["001", "示例甲", 89.5])
+    output = BytesIO()
+    workbook.save(output)
+    data = output.getvalue()
+    base = f"/api/tasks/{task_id}"
+    assert client.put(base + "/draft", headers=headers["001"],
+                      files={"document": ("mine.xlsx", data)}).status_code == 200
+    fields = client.get(base + "/draft/fields", headers=headers["001"]).json()
+    assert fields["fields"]["综测成绩"] == "89.5"
+    assert client.post(base + "/precheck", headers=headers["001"],
+                       files={"document": ("mine.xlsx", data)}).json()["issues"] == []
+    assert client.post(base + "/submissions", headers=headers["001"],
+                       files={"document": ("mine.xlsx", data)}).status_code == 200
+    assert client.put(base + "/draft", headers=headers["002"],
+                      files={"document": ("mine.xlsx", data)}).status_code == 422
+
+
+def test_web_entrypoints(setup):
+    client, _, _, _ = setup
+    assert client.get("/").status_code == 200
+    assert "班审通" in client.get("/").text
+    assert client.get("/app.js").status_code == 200
+    assert client.get("/style.css").status_code == 200
