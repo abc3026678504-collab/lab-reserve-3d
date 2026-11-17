@@ -97,6 +97,7 @@ def initialize():
                                  ("collection_mode", "TEXT NOT NULL DEFAULT 'structured'"),
                                  ("files_revision", "INTEGER NOT NULL DEFAULT 0"),
                                  ("withdrawn", "INTEGER NOT NULL DEFAULT 0"),
+                                 ("archived", "INTEGER NOT NULL DEFAULT 0"),
                                  ("publication_revision", "INTEGER NOT NULL DEFAULT 0"),
                                  ("files_migrated", "INTEGER NOT NULL DEFAULT 0")):
             if name not in task_columns:

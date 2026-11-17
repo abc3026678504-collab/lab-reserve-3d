@@ -64,6 +64,8 @@ def task_for(db, task_id, user):
     if row is None:
         raise HTTPException(404, "任务不存在")
     task = decode_task(row)
+    if task["archived"]:
+        raise HTTPException(404, "任务已移入已删除任务列表")
     if inspects(task, user):
         return task
     if user["role"] == "student":
@@ -111,21 +113,33 @@ def login(body: Login):
 
 @app.get("/api/me")
 def me(user=Depends(current_user)):
-    return user
+    with connection() as db:
+        return {**user, "can_operate_tasks": can_operate_tasks(db, user)}
+
+
+def can_operate_tasks(db, user):
+    return user["role"] == "admin" or bool(db.execute(
+        "SELECT 1 FROM tasks WHERE review_mode='two_stage' AND (initial_reviewer_id=? OR final_reviewer_id=?) LIMIT 1",
+        (user["id"], user["id"])).fetchone())
 
 
 @app.get("/api/tasks")
-def tasks(user=Depends(current_user)):
+def tasks(archived: bool = False, user=Depends(current_user)):
     with connection() as db:
+        if archived and not can_operate_tasks(db, user):
+            raise HTTPException(403, "仅任务管理员或已指派审批员可查看已删除任务")
         result = []
         for row in db.execute("SELECT * FROM tasks"):
             task = decode_task(row)
+            if bool(task["archived"]) != archived or (archived and not inspects(task, user)):
+                continue
             if not inspects(task, user) and not (user["role"] == "student" and task["published"]
                     and any(r["学号"] == user["id"] for r in task["roster"])):
                 continue
             result.append({"id": task["id"], "title": task["title"],
                            "requirements": task["requirements"], "published": bool(task["published"]),
-                           "withdrawn": bool(task["withdrawn"]), "publication_revision": task["publication_revision"]})
+                           "withdrawn": bool(task["withdrawn"]), "publication_revision": task["publication_revision"],
+                           "archived": bool(task["archived"]), "can_manage": manages(task, user), "can_operate": inspects(task, user)})
     return result
 
 
@@ -223,14 +237,58 @@ class PublicationChange(BaseModel):
     expected_revision: int = Field(ge=0)
 
 
-@app.post("/api/tasks/{task_id}/publish")
-def publish(task_id: str, body: PublicationChange | None = None, user=Depends(current_user)):
-    require(user, ["admin"])
+class TaskSettings(PublicationChange):
+    title: str = Field(min_length=1, max_length=200)
+    requirements: str = Field(max_length=10000)
+    recipients: list[str] = Field(min_length=1)
+    expected_files_revision: int = Field(ge=0)
+
+
+@app.get("/api/tasks/{task_id}/recipient-options")
+def recipient_options(task_id: str, user=Depends(current_user)):
+    with connection() as db:
+        task = task_for(db, task_id, user)
+        if not inspects(task, user):
+            raise HTTPException(403, "仅任务管理员或已指派审批员可编辑接收用户")
+        return [dict(row) for row in db.execute("SELECT id,display_name,group_name FROM users WHERE role='student' ORDER BY group_name,id")]
+
+
+@app.patch("/api/tasks/{task_id}/settings")
+def edit_task_settings(task_id: str, body: TaskSettings, user=Depends(current_user)):
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
         task = task_for(db, task_id, user)
-        if not manages(task, user):
-            raise HTTPException(403, "仅任务管理员可发布")
+        if not inspects(task, user):
+            raise HTTPException(403, "仅任务管理员或已指派审批员可修改任务")
+        if task["published"]:
+            raise HTTPException(409, "请先撤回任务再修改")
+        if task["publication_revision"] != body.expected_revision or task["files_revision"] != body.expected_files_revision:
+            raise HTTPException(409, "任务已变化，请刷新后修改")
+        if not body.title.strip() or len(set(body.recipients)) != len(body.recipients):
+            raise ValueError("任务名称不能为空，接收用户不能重复")
+        previous = {row['学号']: row for row in task['roster']}
+        if task['collection_mode'] == 'structured' and set(body.recipients) != set(previous):
+            raise ValueError('旧版结构化任务保留原汇总名单，请创建通用任务调整接收用户')
+        roster = []
+        for identity in body.recipients:
+            person = db.execute("SELECT id,display_name,group_name FROM users WHERE id=? AND role='student'", (identity,)).fetchone()
+            if person is None:
+                raise ValueError("所选接收用户不存在，请刷新名录")
+            roster.append(previous[identity] if task['collection_mode'] == 'structured' else
+                          {'学号': identity, '用户编号': identity, '姓名': person['display_name'], '班级/小组': person['group_name']})
+        validate_reviewers(db, {**task, 'roster': roster}, task['review_mode'], task['initial_reviewer_id'], task['final_reviewer_id'])
+        db.execute("UPDATE tasks SET title=?,requirements=?,roster=?,files_revision=files_revision+1,publication_revision=publication_revision+1 WHERE id=?",
+                   (body.title.strip(), body.requirements, json.dumps(roster, ensure_ascii=False), task_id))
+    return {'published': False, 'publication_revision': body.expected_revision + 1, 'files_revision': body.expected_files_revision + 1}
+
+
+@app.post("/api/tasks/{task_id}/publish")
+def publish(task_id: str, body: PublicationChange | None = None, user=Depends(current_user)):
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        task = task_for(db, task_id, user)
+        if not inspects(task, user):
+            raise HTTPException(403, "仅任务管理员或已指派审批员可发布")
         if body and task["publication_revision"] != body.expected_revision:
             raise HTTPException(409, "任务发布状态已变化，请刷新")
         validate_reviewers(db, task, task["review_mode"], task["initial_reviewer_id"], task["final_reviewer_id"])
@@ -248,12 +306,11 @@ def publish(task_id: str, body: PublicationChange | None = None, user=Depends(cu
 
 @app.post("/api/tasks/{task_id}/withdraw")
 def withdraw(task_id: str, body: PublicationChange, user=Depends(current_user)):
-    require(user, ["admin"])
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
         task = task_for(db, task_id, user)
-        if not manages(task, user):
-            raise HTTPException(403, "仅任务管理员可撤回任务")
+        if not inspects(task, user):
+            raise HTTPException(403, "仅任务管理员或已指派审批员可撤回任务")
         if task["publication_revision"] != body.expected_revision or not task["published"]:
             raise HTTPException(409, "任务已撤回或发布状态已变化，请刷新")
         db.execute("UPDATE tasks SET published=0,withdrawn=1,publication_revision=publication_revision+1 WHERE id=?", (task_id,))
@@ -262,11 +319,40 @@ def withdraw(task_id: str, body: PublicationChange, user=Depends(current_user)):
     return {"published": False, "withdrawn": True, "publication_revision": body.expected_revision + 1}
 
 
+@app.post("/api/tasks/{task_id}/delete")
+def delete_task(task_id: str, body: PublicationChange, user=Depends(current_user)):
+    return change_task_archive(task_id, body, user, True)
+
+
+@app.post("/api/tasks/{task_id}/restore")
+def restore_task(task_id: str, body: PublicationChange, user=Depends(current_user)):
+    return change_task_archive(task_id, body, user, False)
+
+
+def change_task_archive(task_id, body, user, archive):
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "任务不存在")
+        task = decode_task(row)
+        if not inspects(task, user):
+            raise HTTPException(403, "仅任务管理员或已指派审批员可删除或恢复任务")
+        if task["publication_revision"] != body.expected_revision or bool(task["archived"]) == archive:
+            raise HTTPException(409, "任务状态已变化，请刷新")
+        db.execute("UPDATE tasks SET archived=?,published=0,withdrawn=1,publication_revision=publication_revision+1 WHERE id=?",
+                   (int(archive), task_id))
+        db.execute("INSERT INTO task_publication_history(task_id,actor,action,revision,created) VALUES(?,?,?,?,?)",
+                   (task_id, user["id"], "delete" if archive else "restore", body.expected_revision + 1, now()))
+    return {"archived": archive, "published": False, "withdrawn": True, "publication_revision": body.expected_revision + 1}
+
+
 @app.get("/api/tasks/{task_id}")
 def detail(task_id: str, user=Depends(current_user)):
     with connection() as db:
         task = task_for(db, task_id, user)
     task.pop("template")
+    task["can_operate"] = inspects(task, user)
     task["can_manage"] = manages(task, user)
     task["can_inspect"] = inspects(task, user)
     if not inspects(task, user):

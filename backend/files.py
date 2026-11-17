@@ -135,7 +135,7 @@ def task_files(task_id: str, user=Depends(current_user)):
         task = task_for(db, task_id, user)
         rows = db.execute("SELECT * FROM task_files WHERE task_id=? ORDER BY created,id", (task_id,)).fetchall()
         return {"revision": task["files_revision"], "files": [metadata(row) for row in rows
-                if manages(task, user) or (not row["deleted"] and (inspects(task, user) or row["role"] != "reference"))]}
+                if inspects(task, user) or (not row["deleted"] and (inspects(task, user) or row["role"] != "reference"))]}
 
 
 @router.post("/tasks/{task_id}/files")
@@ -146,8 +146,8 @@ async def add_task_files(task_id: str, files: list[UploadFile] = File(...), role
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
         task = task_for(db, task_id, user)
-        if not manages(task, user):
-            raise HTTPException(403, "仅任务管理员可管理发布文件")
+        if not inspects(task, user):
+            raise HTTPException(403, "仅任务管理员或已指派审批员可管理发布文件")
         check_revision(task["files_revision"], expected_revision)
         store_task_files(db, task_id, uploads, role_list)
         db.execute("UPDATE tasks SET files_revision=files_revision+1 WHERE id=?", (task_id,))
@@ -170,8 +170,8 @@ def change_task_file(file_id: str, body: FileChange, user=Depends(current_user))
         if row is None:
             raise HTTPException(404, "文件不存在")
         task = task_for(db, row["task_id"], user)
-        if not manages(task, user):
-            raise HTTPException(403, "仅任务管理员可管理发布文件")
+        if not inspects(task, user):
+            raise HTTPException(403, "仅任务管理员或已指派审批员可管理发布文件")
         check_revision(task["files_revision"], body.expected_revision)
         if body.action in ("delete", "restore"):
             db.execute("UPDATE task_files SET deleted=? WHERE id=?", (int(body.action == "delete"), file_id))
@@ -257,7 +257,7 @@ def recycle_bin(user=Depends(current_user)):
                           "JOIN tasks t ON t.id=f.task_id "
                           "LEFT JOIN file_drafts d ON d.task_id=f.task_id AND d.user_id=f.user_id "
                           "LEFT JOIN submissions s ON s.task_id=f.task_id AND s.student_id=f.user_id "
-                          "WHERE f.user_id=? AND f.deleted=1 ORDER BY f.deleted_at DESC,f.created DESC,f.id",
+                          "WHERE f.user_id=? AND f.deleted=1 AND t.archived=0 ORDER BY f.deleted_at DESC,f.created DESC,f.id",
                           (user["id"],)).fetchall()
         return [{"id": r["id"], "name": r["name"], "task_id": r["task_id"], "task_title": r["task_title"],
                  "size": r["size"], "deleted_at": r["deleted_at"], "revision": r["revision"],
@@ -268,7 +268,7 @@ def recycle_bin(user=Depends(current_user)):
 @router.get("/recycle-bin/{file_id}/download")
 def download_recycled_file(file_id: str, user=Depends(current_user)):
     with connection() as db:
-        row = db.execute("SELECT * FROM user_files WHERE id=? AND user_id=? AND deleted=1", (file_id, user["id"])).fetchone()
+        row = db.execute("SELECT f.* FROM user_files f JOIN tasks t ON t.id=f.task_id WHERE f.id=? AND f.user_id=? AND f.deleted=1 AND t.archived=0", (file_id, user["id"])).fetchone()
         if row is None:
             raise HTTPException(404, "回收站文件不存在")
     return download_file(row)

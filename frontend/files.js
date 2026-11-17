@@ -74,15 +74,16 @@ async function newCollection() {
   });
 }
 
-async function renderManagerFiles(base) {
+async function renderManagerFiles(base, refresh = null) {
   const taskId = state.task.id;
+  const reloadFiles = refresh || (() => openTask(taskId));
   const data = await api(base + "/files");
   if (state.task?.id !== taskId || !document.querySelector("#review-settings")) return;
   if (state.task.collection_mode === "files") for (const id of ["generate", "generate-preview"]) document.getElementById(id)?.remove();
   const section = document.createElement("section");
   section.className = "card";
   document.querySelector("#review-settings").before(section);
-  const admin = state.task.can_manage;
+  const admin = state.task.can_operate;
   section.innerHTML = '<h2>发布文件</h2><p class="help">只有待填写模板需要提交成品，公共说明和汇总数据无需提交。删除后用户不能继续下载该文件，可在这里恢复；历史提交保留。</p>' +
     table(["文件", "用途", "状态", "操作"], data.files.map(file => [esc(file.name),
       admin ? '<select aria-label="' + esc(file.name + '的用途') + '" data-file-role="' + file.id + '">' + roleOptions(file.role) + '</select>' : esc(fileRoles[file.role]),
@@ -92,7 +93,7 @@ async function renderManagerFiles(base) {
   section.querySelectorAll("[data-task-download]").forEach(button => button.onclick = () => download('/task-files/' + button.dataset.taskDownload + '/download', data.files.find(f => f.id === button.dataset.taskDownload).name).catch(e => notice(e.message, true)));
   const change = async (id, action, role = null) => {
     await api('/task-files/' + id, {method: "PATCH", json: {expected_revision: data.revision, action, role}});
-    await openTask(taskId);
+    await reloadFiles();
   };
   section.querySelectorAll("[data-task-change]").forEach(button => button.onclick = () => change(button.dataset.taskChange, button.dataset.action).catch(e => notice(e.message, true)));
   section.querySelectorAll("[data-file-role]").forEach(select => select.onchange = () => change(select.dataset.fileRole, "role", select.value).catch(e => notice(e.message, true)));
@@ -100,7 +101,7 @@ async function renderManagerFiles(base) {
     const picker = filePicker(section.querySelector("#task-file-picker"), true);
     bind("#add-task-files", async () => {
       const form = new FormData(); picker.appendTo(form); form.set("expected_revision", data.revision);
-      await api(base + "/files", {method: "POST", body: form}); await openTask(taskId); notice("文件已添加");
+      await api(base + "/files", {method: "POST", body: form}); await reloadFiles(); notice("文件已添加");
     });
   }
 }
@@ -155,10 +156,7 @@ async function filesUserTask(item) {
     const button = document.createElement("button"); button.id = "legacy-editor"; button.textContent = "打开原有字段编辑助手";
     document.querySelector("#my-file-list").after(button);
     bind("#legacy-editor", async () => {
-      await userTask(item);
-      for (const id of ["upload", "submit", "ai-submit", "precheck"]) document.getElementById(id)?.remove();
-      const back = document.createElement("button"); back.textContent = "返回全部文件"; back.onclick = () => openTask(taskId);
-      document.querySelector("main").prepend(back);
+      await navigate('/tasks/' + encodeURIComponent(taskId) + '/editor');
     });
   }
   if (item) renderHistory(await api('/submissions/' + item.id), "#history");
@@ -167,7 +165,7 @@ async function filesUserTask(item) {
 }
 
 
-async function recycleBin() {
+async function renderRecycleBin() {
   const files = await api('/recycle-bin');
   state.task = null;
   state.draft = null;
@@ -187,4 +185,60 @@ async function recycleBin() {
     await recycleBin();
     notice('文件已恢复到“' + file.task_title + '”，可返回材料工作台查看。');
   }));
+}
+
+
+async function renderDeletedTasks() {
+  const tasks = await api('/tasks?archived=true');
+  shell('<div class="heading"><div><h1>已删除任务</h1><p class="muted">这些任务已停止使用，所有用户都不能再打开或提交。恢复后需重新发布。</p></div></div>' +
+    '<section class="card">' + (tasks.length ? table(['任务', '操作'], tasks.map(task => [esc(task.title),
+      '<button data-restore-task="' + task.id + '">恢复任务</button>'])) : '<p>暂无已删除任务。</p>') + '</section>');
+  for (const task of tasks) bind('[data-restore-task="' + task.id + '"]', async () => {
+    await api('/tasks/' + task.id + '/restore', {method: 'POST', json: {expected_revision: task.publication_revision}});
+    await navigate('/tasks/deleted');
+    notice('任务已恢复，仍保持撤回状态，请编辑后重新发布。');
+  });
+}
+
+
+async function renderEditTask(taskId) {
+  const task = await api('/tasks/' + taskId);
+  if (!task.can_operate) throw new Error('仅任务管理员或已指派审批员可修改任务');
+  if (task.published) throw new Error('请先点击“撤回并修改”');
+  const users = await api('/tasks/' + taskId + '/recipient-options');
+  state.task = task;
+  const selected = new Set(task.roster.map(row => row['学号']));
+  const legacy = task.collection_mode === 'structured';
+  const editPath = '/tasks/' + encodeURIComponent(taskId) + '/edit';
+  shell('<div class="heading"><div><h1>修改收集任务</h1><p class="muted">当前任务未发布，修改后可重新发布。已有材料与审核记录保留。</p></div><button id="back-task">返回任务</button></div>' +
+    '<form id="edit-task-form" class="card"><label for="edit-title">任务名称</label><input id="edit-title" required maxlength="200" value="' + esc(task.title) + '">' +
+    '<label for="edit-requirements">填写要求</label><textarea id="edit-requirements" maxlength="10000">' + esc(task.requirements) + '</textarea>' +
+    '<h2>接收用户</h2><p class="help">取消选择后，该用户不能再处理此任务；已有提交仍由管理员保留。</p>' +
+    table(['选择', '用户编号', '姓名', '班级/小组'], users.map(person => [
+      '<input type="checkbox" aria-label="接收用户 ' + esc(person.id) + '" data-edit-recipient="' + esc(person.id) + '" ' +
+      (selected.has(person.id) ? 'checked ' : '') + (legacy ? 'disabled' : '') + '>', esc(person.id), esc(person.display_name), esc(person.group_name)])) +
+    (legacy ? '<p class="help">旧版结构化任务保留原汇总名单。</p>' : '') +
+    '<button class="primary">保存修改</button></form><div id="review-settings" hidden></div>');
+  bind('#back-task', () => openTask(taskId));
+  document.querySelectorAll('[data-edit-recipient]').forEach(box => box.onchange = () =>
+    box.checked ? selected.add(box.dataset.editRecipient) : selected.delete(box.dataset.editRecipient));
+  const rememberForm = () => ({title: document.querySelector('#edit-title').value, requirements: document.querySelector('#edit-requirements').value, recipients: [...selected]});
+  // File operations redraw this page. Keep the unsaved form values across those operations.
+  const redraw = async () => {
+    const pending = rememberForm();
+    await navigate(editPath);
+    document.querySelector('#edit-title').value = pending.title;
+    document.querySelector('#edit-requirements').value = pending.requirements;
+    for (const box of document.querySelectorAll('[data-edit-recipient]')) {
+      box.checked = pending.recipients.includes(box.dataset.editRecipient);
+      box.dispatchEvent(new Event('change'));
+    }
+  };
+  bind('#edit-task-form', async () => {
+    await api('/tasks/' + taskId + '/settings', {method: 'PATCH', json: {...rememberForm(),
+      expected_revision: task.publication_revision, expected_files_revision: task.files_revision}});
+    await openTask(taskId);
+    notice('修改已保存，请确认后点击“重新发布任务”。');
+  });
+  await renderManagerFiles('/tasks/' + taskId, redraw);
 }

@@ -448,7 +448,7 @@ def test_task_scoped_assignment_to_registered_user_and_revocation(setup):
     assert client.get(base, headers=helper).json()["can_inspect"] is True
     assert client.get(base + "/export", headers=helper).status_code == 200
     assert client.get(base + "/reviewers", headers=helper).status_code == 403
-    assert client.post(base + "/publish", headers=helper).status_code == 403
+    assert client.post(base + "/publish", headers=helper).status_code == 200
     assert client.get(base, headers=headers["first"]).status_code == 403
     assert client.get("/api/tasks", headers=headers["first"]).json() == []
     decision = {"expected_version": 1, "expected_review_revision": 2, "stage": "initial", "decision": "approve"}

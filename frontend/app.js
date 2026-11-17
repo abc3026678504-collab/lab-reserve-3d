@@ -1,5 +1,7 @@
 "use strict";
 const root = document.querySelector("#app");
+let navigationEpoch = 0;
+class NavigationCancelled extends Error {}
 const state = {
   token: sessionStorage.getItem("token"),
   user: null,
@@ -33,6 +35,7 @@ const tag = (status) =>
   esc(labels[status] || status) +
   "</span>";
 function notice(text, error = false) {
+  if (!text) return;
   const box = document.querySelector("#notice");
   box.textContent = text;
   box.className = error ? "error" : "";
@@ -41,6 +44,7 @@ function notice(text, error = false) {
   notice.timer = setTimeout(() => (box.style.display = "none"), 8000);
 }
 async function api(path, options = {}) {
+  const epoch = navigationEpoch;
   const headers = { ...options.headers };
   if (state.token) headers.Authorization = "Bearer " + state.token;
   if (options.json) {
@@ -49,19 +53,24 @@ async function api(path, options = {}) {
     delete options.json;
   }
   const response = await fetch("/api" + path, { ...options, headers });
+  if (epoch !== navigationEpoch) throw new NavigationCancelled();
   if (!response.ok) {
     const data = await response.json().catch(() => ({ detail: "请求失败" }));
     if (response.status === 401 && state.user) {
       state.token = null;
+      state.user = null;
       sessionStorage.removeItem("token");
-      login();
+      await login();
+      throw new NavigationCancelled();
     }
     const detail = data.detail;
     throw new Error(
       typeof detail === "string" ? detail : JSON.stringify(detail, null, 2),
     );
   }
-  return options.blob ? response.blob() : response.json();
+  const data = await (options.blob ? response.blob() : response.json());
+  if (epoch !== navigationEpoch) throw new NavigationCancelled();
+  return data;
 }
 async function download(path, name, method = "GET") {
   const blob = await api(path, { method, blob: true });
@@ -87,7 +96,7 @@ function bind(selector, action) {
       try {
         await action(event);
       } catch (error) {
-        notice(error.message, true);
+        if (!(error instanceof NavigationCancelled)) notice(error.message, true);
       } finally {
         buttons.forEach((button) => (button.disabled = false));
       }
@@ -141,6 +150,13 @@ function shell(content) {
     document.querySelector("aside #home").after(button);
     bind("#users", userDirectory);
   }
+  if (state.user.role === "admin" || state.user.can_operate_tasks || state.task?.can_operate) {
+    const deleted = document.createElement("button");
+    deleted.id = "deleted-tasks";
+    deleted.textContent = "已删除任务";
+    document.querySelector("aside #home").after(deleted);
+    bind("#deleted-tasks", () => navigate('/tasks/deleted'));
+  }
   if (state.user.role === "student") {
     const menu = document.createElement("nav");
     menu.className = "subnav";
@@ -153,10 +169,11 @@ function shell(content) {
     state.token = null;
     state.user = null;
     sessionStorage.removeItem("token");
+    state.returnTo = null;
     login();
   });
 }
-function login() {
+function renderLogin() {
   root.innerHTML =
     '<div class="login"><section class="intro"><div>班审通 / 材料协作</div><h1>材料有序收齐，<br>每次修改有迹可循。</h1><p>从模板分发、个人填报到逐项审核，让材料处理更清晰。</p></section><form class="login-form" id="login"><div class="brand">欢迎回来</div><p class="muted">登录后进入你的材料工作台</p><label for="username">账号 / 用户编号</label><input id="username" autocomplete="username" required><label for="password">密码</label><input id="password" type="password" autocomplete="current-password" required><button class="primary">登录工作台</button><p class="help">使用已有账号登录，或创建你的用户账号。</p><button id="show-register" type="button">注册新用户</button></form></div>';
   bind("#show-register", registerPage);
@@ -171,11 +188,13 @@ function login() {
     state.token = result.token;
     state.user = result.user;
     sessionStorage.setItem("token", result.token);
-    await home();
+    await navigate(state.returnTo || '/tasks', {replace: true});
+    state.returnTo = null;
   });
 }
-async function home() {
-  const tasks = await api("/tasks");
+async function renderHome() {
+  const [tasks, user] = await Promise.all([api("/tasks"), api("/me")]);
+  state.user = user;
   state.task = null;
   shell(
     '<div class="heading"><div><h1>材料工作台</h1><p class="muted">查看收集任务，接着完成手边的材料。</p></div>' +
@@ -195,11 +214,13 @@ async function home() {
                 esc(t.title) +
                 '</h2><p class="muted">' +
                 esc(t.requirements || "按模板完成材料并提交审核") +
-                "</p></div><div>" +
+                "</p></div><div class=\"row task-actions\">" +
                 tag(t.published ? "已发布" : t.withdrawn ? "已撤回" : "待发布") +
+                (t.can_operate && t.published ? ' <button data-withdraw-task="' + esc(t.id) + '">撤回并修改</button>' : '') +
                 ' <button data-task="' +
                 esc(t.id) +
-                '">打开任务 →</button></div></div></section>',
+                '">打开任务 →</button>' +
+                (t.can_operate ? ' <button data-delete-task="' + esc(t.id) + '">删除任务</button>' : '') + '</div></div></section>',
             )
             .join("")
         : '<section class="card empty">暂无收集任务' +
@@ -216,8 +237,15 @@ async function home() {
         openTask(b.dataset.task),
       ),
     );
+  for (const task of tasks.filter(t => t.can_operate)) {
+    for (const action of ['withdraw', 'delete']) bind('[data-' + action + '-task="' + task.id + '"]', async () => {
+      await api('/tasks/' + task.id + '/' + action, {method: 'POST', json: {expected_revision: task.publication_revision}});
+      if (action === 'withdraw') await navigate('/tasks/' + encodeURIComponent(task.id) + '/edit');
+      else await home();
+      notice(action === 'withdraw' ? '任务已撤回，可修改后重新发布。' : '任务已删除，所有用户均不能再打开或提交；可从已删除任务恢复。');
+    });
+  }
 }
-function newTask() { return newCollection(); }
 function newStructuredTask() {
   shell(
     '<div class="heading"><div><h1>新建收集任务</h1><p class="muted">导入模板和汇总数据，确认字段后发布。</p></div></div><form id="create" class="card"><label for="title">任务名称</label><input id="title" name="title" required placeholder="例如：年度信息核对"><label for="requirements">填写要求</label><textarea id="requirements" name="requirements" placeholder="说明材料范围、格式要求与注意事项"></textarea><div class="fields"><div><label for="template">Word 收集模板</label><input id="template" name="template" type="file" accept=".docx" required></div><div><label for="roster">Excel 汇总表</label><input id="roster" name="roster" type="file" accept=".xlsx" required></div></div><p class="help">模板使用两列表格与 {{用户编号}} 等占位符。Excel 编号列使用文本格式，兼容“学号”列。</p><button id="preview" type="button">解析文件并匹配字段</button><div id="mapping"></div><div id="preview-data"></div><button id="create-button" class="primary actions" disabled>保存收集任务</button></form>',
@@ -301,9 +329,23 @@ function newStructuredTask() {
     await openTask(result.id);
   });
 }
-async function openTask(id) {
+async function renderTask(id, page = null) {
   state.task = await api("/tasks/" + id);
   const items = await api("/tasks/" + id + "/submissions");
+  if (page?.reviewId) {
+    if (!state.task.can_inspect) throw new Error('无权打开审核页面');
+    shell(taskHeading() + '<button id="back-task">返回任务</button><div id="review-panel"></div>');
+    bind('#back-task', () => openTask(id));
+    await renderReviewPanel(page.reviewId);
+    return;
+  }
+  if (page?.editor) {
+    await userTask(items[0]);
+    for (const key of ['upload', 'submit', 'ai-submit', 'precheck']) document.getElementById(key)?.remove();
+    const back = document.createElement('button'); back.textContent = '返回全部文件'; back.onclick = () => openTask(id);
+    document.querySelector('main').prepend(back);
+    return;
+  }
   if (state.task.can_inspect) await managerTask(items);
   else await filesUserTask(items[0]);
 }
@@ -602,6 +644,7 @@ function renderHistory(item, selector) {
 }
 async function managerTask(items) {
   const admin = state.task.can_manage;
+  const operate = state.task.can_operate;
   const directory = admin ? await api("/users") : [];
   const groupsById = Object.fromEntries(
     directory.map((user) => [user.id, user.group_name]),
@@ -624,13 +667,13 @@ async function managerTask(items) {
       '</strong></div><div class="stat"><small>已通过</small><strong>' +
       counts.approved +
       '</strong></div></div><section class="card"><div class="row spread"><h2>任务操作</h2><div class="row">' +
-      (admin
+      (operate
         ? '<button id="publish" class="primary" ' +
           (state.task.published ? "disabled" : "") +
           '>' + (state.task.withdrawn ? '重新发布任务' : '发布给用户') + '</button>' +
-          (state.task.published ? '<button id="withdraw">撤回任务</button>' : '') +
+          (state.task.published ? '<button id="withdraw">撤回并修改</button>' : '<button id="edit-task">修改任务</button>') +
           (state.task.withdrawn ? '<span class="help">任务已撤回，暂停提交和审核；原材料及记录保留。</span>' : '') +
-          '<button id="generate-preview">预览批量生成</button><button id="generate">打包下载个人 Word</button>'
+          (admin ? '<button id="generate-preview">预览批量生成</button><button id="generate">打包下载个人 Word</button>' : '')
         : "") +
       '<button id="export">导出审核汇总</button></div></div><div id="generation"></div></section><section class="card"><div class="row spread"><h2>材料收集与审核</h2><select id="filter" style="width:180px"><option value="">全部状态</option><option value="unsubmitted">未提交</option><option value="pending_initial">待初审</option><option value="pending_final">待终审</option><option value="returned">退回修改</option><option value="approved">已通过</option></select></div><div id="submission-list"></div></section><div id="review-panel"></div>',
   );
@@ -749,9 +792,10 @@ async function managerTask(items) {
   bind("#withdraw", async () => {
     const taskId = state.task.id;
     await api(base + "/withdraw", {method: "POST", json: {expected_revision: state.task.publication_revision}});
-    await openTask(taskId);
-    notice("任务已撤回，用户暂不能提交；已有材料和审核记录已保留，可重新发布。");
+    await navigate('/tasks/' + encodeURIComponent(taskId) + '/edit');
+    notice("任务已撤回，可修改内容后重新发布。");
   });
+  bind('#edit-task', () => navigate('/tasks/' + encodeURIComponent(state.task.id) + '/edit'));
   bind("#generate-preview", async () => {
     const rows = await api(base + "/generation-preview");
     document.querySelector("#generation").innerHTML =
@@ -776,10 +820,11 @@ async function managerTask(items) {
   await renderManagerFiles(base);
 }
 let reviewRequest = 0;
-async function reviewPanel(id) {
+async function renderReviewPanel(id) {
   const panel = document.querySelector("#review-panel");
   const request = ++reviewRequest;
   const item = await api("/submissions/" + id);
+  if (item.task_id !== state.task?.id) throw new Error('审核材料不属于当前任务');
   if (!panel?.isConnected || request !== reviewRequest) return;
   const stage = item.allowed_review_stage;
   const allowed = !!stage;
@@ -835,19 +880,7 @@ async function reviewPanel(id) {
       "</div>";
   });
 }
-(async () => {
-  if (state.token) {
-    try {
-      state.user = await api("/me");
-      await home();
-    } catch (e) {
-      login();
-      notice(e.message, true);
-    }
-  } else login();
-})();
-
-function registerPage() {
+function renderRegisterPage() {
   root.innerHTML =
     '<div class="login"><section class="intro"><div>班审通 / 材料协作</div><h1>加入你的班级或小组</h1><p>注册后，管理员可以按班级、小组组织材料收集。</p></section><form id="register" class="login-form"><div class="brand">注册用户账号</div><label for="reg-name">姓名</label><input id="reg-name" required maxlength="64" autocomplete="name"><label for="reg-id">用户编号 / 学号</label><input id="reg-id" required pattern="[A-Za-z0-9_.-]{1,64}" maxlength="64" autocomplete="username"><p class="help">请与管理员汇总表中的编号保持一致。</p><label for="reg-group">班级/小组</label><input id="reg-group" required maxlength="64" placeholder="例如：软工241 / 项目一组"><label for="reg-password">密码</label><input id="reg-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required><label for="reg-confirm">确认密码</label><input id="reg-confirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required><button class="primary">注册并登录</button><button id="back-login" type="button">已有账号，返回登录</button></form></div>';
   bind("#back-login", login);
@@ -869,12 +902,13 @@ function registerPage() {
     state.token = session.token;
     state.user = session.user;
     sessionStorage.setItem("token", session.token);
-    await home();
+    await navigate(state.returnTo || '/tasks', {replace: true});
+    state.returnTo = null;
     notice("注册成功，班级/小组信息已保存");
   });
 }
 
-async function userDirectory() {
+async function renderUserDirectory() {
   const users = await api("/users");
   const groups = [
     ...new Set(users.map((user) => user.group_name).filter(Boolean)),
