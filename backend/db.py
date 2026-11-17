@@ -61,6 +61,25 @@ def initialize():
         CREATE TABLE IF NOT EXISTS review_config_history (
           id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id),
           actor TEXT NOT NULL, previous TEXT NOT NULL, current TEXT NOT NULL, created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS task_files (
+          id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), name TEXT NOT NULL,
+          mime TEXT NOT NULL, document BLOB NOT NULL, role TEXT NOT NULL,
+          deleted INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS file_drafts (
+          task_id TEXT NOT NULL REFERENCES tasks(id), user_id TEXT NOT NULL REFERENCES users(id),
+          revision INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(task_id,user_id));
+        CREATE TABLE IF NOT EXISTS user_files (
+          id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), user_id TEXT NOT NULL REFERENCES users(id),
+          name TEXT NOT NULL,mime TEXT NOT NULL,document BLOB NOT NULL,template_id TEXT REFERENCES task_files(id),
+          deleted INTEGER NOT NULL DEFAULT 0,legacy INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS version_files (
+          submission_id TEXT NOT NULL,version INTEGER NOT NULL,file_id TEXT NOT NULL,name TEXT NOT NULL,
+          mime TEXT NOT NULL,document BLOB NOT NULL,template_id TEXT,
+          PRIMARY KEY(submission_id,version,file_id),
+          FOREIGN KEY(submission_id,version) REFERENCES versions(submission_id,version));
+        CREATE TABLE IF NOT EXISTS bundle_checks (
+          id INTEGER PRIMARY KEY,task_id TEXT NOT NULL REFERENCES tasks(id),user_id TEXT NOT NULL REFERENCES users(id),
+          result TEXT NOT NULL,created TEXT NOT NULL);
         """)
         db.execute("BEGIN IMMEDIATE")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
@@ -71,11 +90,16 @@ def initialize():
         for name, definition in (("review_mode", "TEXT NOT NULL DEFAULT 'admin'"),
                                  ("initial_reviewer_id", "TEXT REFERENCES users(id)"),
                                  ("final_reviewer_id", "TEXT REFERENCES users(id)"),
-                                 ("review_revision", "INTEGER NOT NULL DEFAULT 0")):
+                                 ("review_revision", "INTEGER NOT NULL DEFAULT 0"),
+                                 ("collection_mode", "TEXT NOT NULL DEFAULT 'structured'"),
+                                 ("files_revision", "INTEGER NOT NULL DEFAULT 0"),
+                                 ("files_migrated", "INTEGER NOT NULL DEFAULT 0")):
             if name not in task_columns:
                 db.execute(f"ALTER TABLE tasks ADD COLUMN {name} {definition}")
         if "review_mode" not in task_columns:
             db.execute("UPDATE submissions SET status='pending_admin' WHERE status IN ('pending_initial','pending_final')")
+        from .file_migration import migrate_files
+        migrate_files(db)
 
 
 def decode_task(row):

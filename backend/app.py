@@ -167,6 +167,8 @@ async def create_task(title: str = Form(...), requirements: str = Form(""),
         db.execute("INSERT INTO tasks(id,title,requirements,owner,template,mapping,roster,published) VALUES(?,?,?,?,?,?,?,0)",
                    (task_id, title, requirements, user["id"], document,
                     json.dumps(field_map, ensure_ascii=False), json.dumps(rows, ensure_ascii=False)))
+        from .file_migration import migrate_files
+        migrate_files(db)
     return {"id": task_id, "published": False}
 
 
@@ -338,6 +340,11 @@ def submission_detail(submission_id: str, user=Depends(current_user)):
         item = submission_for(db, submission_id, user)
         item["versions"] = [dict(r) for r in db.execute(
             "SELECT version,created FROM versions WHERE submission_id=? ORDER BY version", (submission_id,))]
+        for version in item["versions"]:
+            version["files"] = [dict(r) for r in db.execute(
+                "SELECT file_id,name,mime,length(document) AS size FROM version_files WHERE submission_id=? AND version=? ORDER BY file_id",
+                (submission_id, version["version"]))]
+            version["bundle"] = bool(version["files"])
         item["reviews"] = [dict(r) for r in db.execute(
             "SELECT * FROM reviews WHERE submission_id=? ORDER BY id", (submission_id,))]
         document = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
@@ -345,7 +352,8 @@ def submission_detail(submission_id: str, user=Depends(current_user)):
         task = task_for(db, item["task_id"], user)
         item["allowed_review_stage"] = review_stage(task, user, item["status"])
         item["review_revision"] = task["review_revision"]
-        item["issues"] = compare_fields(read_fields(document), mapped_values(task, item["student_id"]))
+        item["is_bundle"] = bool(item["versions"][-1]["bundle"])
+        item["issues"] = [] if item["is_bundle"] else compare_fields(read_fields(document), mapped_values(task, item["student_id"]))
         check = db.execute("SELECT result,created FROM ai_checks WHERE submission_id=? AND version=? "
                            "ORDER BY id DESC LIMIT 1", (submission_id, item["version"])).fetchone()
         item["ai_check"] = {"result": json.loads(check["result"]), "created": check["created"]} if check else None
@@ -360,8 +368,9 @@ def version_download(submission_id: str, version: int, user=Depends(current_user
                          (submission_id, version)).fetchone()
         if row is None:
             raise HTTPException(404, "版本不存在")
-    return Response(row["document"], media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    headers={"Content-Disposition": f'attachment; filename="version-{version}.docx"'})
+        bundle = db.execute("SELECT 1 FROM version_files WHERE submission_id=? AND version=? LIMIT 1", (submission_id, version)).fetchone()
+    return Response(row["document"], media_type="application/zip" if bundle else "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="version-{version}.{"zip" if bundle else "docx"}"'})
 
 
 class Review(BaseModel):
@@ -449,6 +458,8 @@ async def save_draft(task_id: str, document: UploadFile = File(...),
                    "ON CONFLICT(task_id,student_id) DO UPDATE SET document=excluded.document,"
                    "revision=excluded.revision,updated=excluded.updated",
                    (task_id, user["id"], data, revision + 1, now()))
+        from .file_migration import sync_legacy_draft
+        sync_legacy_draft(db, task_id, user["id"], data, now())
     return {"revision": revision + 1, "status": "draft"}
 
 
@@ -543,6 +554,8 @@ def confirm_changes(task_id: str, body: ConfirmChanges, user=Depends(current_use
         updated = apply_changes(draft["document"], body.changes, body.font_size)
         db.execute("UPDATE drafts SET document=?,revision=revision+1,updated=? "
                    "WHERE task_id=? AND student_id=?", (updated, now(), task_id, user["id"]))
+        from .file_migration import sync_legacy_draft
+        sync_legacy_draft(db, task_id, user["id"], updated, now())
     return {"revision": body.expected_revision + 1}
 
 
@@ -714,6 +727,8 @@ def ai_result(task_id: str, user=Depends(current_user)):
 
 from .accounts import router as accounts_router
 app.include_router(accounts_router)
+from .files import router as files_router
+app.include_router(files_router)
 
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles

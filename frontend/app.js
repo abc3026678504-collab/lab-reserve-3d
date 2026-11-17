@@ -209,7 +209,8 @@ async function home() {
       ),
     );
 }
-function newTask() {
+function newTask() { return newCollection(); }
+function newStructuredTask() {
   shell(
     '<div class="heading"><div><h1>新建收集任务</h1><p class="muted">导入模板和汇总数据，确认字段后发布。</p></div></div><form id="create" class="card"><label for="title">任务名称</label><input id="title" name="title" required placeholder="例如：年度信息核对"><label for="requirements">填写要求</label><textarea id="requirements" name="requirements" placeholder="说明材料范围、格式要求与注意事项"></textarea><div class="fields"><div><label for="template">Word 收集模板</label><input id="template" name="template" type="file" accept=".docx" required></div><div><label for="roster">Excel 汇总表</label><input id="roster" name="roster" type="file" accept=".xlsx" required></div></div><p class="help">模板使用两列表格与 {{用户编号}} 等占位符。Excel 编号列使用文本格式，兼容“学号”列。</p><button id="preview" type="button">解析文件并匹配字段</button><div id="mapping"></div><div id="preview-data"></div><button id="create-button" class="primary actions" disabled>保存收集任务</button></form>',
   );
@@ -296,7 +297,7 @@ async function openTask(id) {
   state.task = await api("/tasks/" + id);
   const items = await api("/tasks/" + id + "/submissions");
   if (state.task.can_inspect) await managerTask(items);
-  else await userTask(items[0]);
+  else await filesUserTask(items[0]);
 }
 function taskHeading() {
   return (
@@ -572,10 +573,24 @@ function renderHistory(item, selector) {
       bind('[data-version="' + b.dataset.version + '"]', () =>
         download(
           "/submissions/" + item.id + "/versions/" + b.dataset.version,
-          "材料-v" + b.dataset.version + ".docx",
+          "材料-v" + b.dataset.version + (item.versions.find(v => String(v.version) === b.dataset.version)?.bundle ? ".zip" : ".docx"),
         ),
       ),
     );
+  const historyTarget = document.querySelector(selector);
+  for (const version of item.versions) {
+    if (!version.files?.length) continue;
+    const block = document.createElement("div");
+    block.innerHTML = '<h3>第 ' + version.version + ' 版文件</h3>';
+    for (const file of version.files) {
+      const button = document.createElement("button");
+      button.textContent = "下载 " + file.name;
+      button.type = "button";
+      button.addEventListener("click", () => download('/submissions/' + item.id + '/versions/' + version.version + '/files/' + file.file_id, file.name).catch(e => notice(e.message, true)));
+      block.append(button);
+    }
+    historyTarget.append(block);
+  }
 }
 async function managerTask(items) {
   const admin = state.task.can_manage;
@@ -741,6 +756,7 @@ async function managerTask(items) {
   });
   bind("#generate", () => download(base + "/generate", "个人材料.zip", "POST"));
   bind("#export", () => download(base + "/export", "审核汇总.xlsx"));
+  await renderManagerFiles(base);
 }
 let reviewRequest = 0;
 async function reviewPanel(id) {
@@ -754,7 +770,7 @@ async function reviewPanel(id) {
     '<div class="grid"><section class="card"><h2>材料核对 · ' +
     esc(item.student_id) +
     "</h2>" +
-    issues(item.issues) +
+    (item.is_bundle ? '<p>本次提交包含多份原始文件，请按文件逐份核对；下方可单独下载或整包下载。</p>' : issues(item.issues)) +
     (item.ai_check
       ? '<div class="note">提交前 AI 检查通过：' +
         esc(item.ai_check.result.summary) +
@@ -788,7 +804,7 @@ async function reviewPanel(id) {
     });
   bind("#ai-review", async () => {
     const target = document.querySelector("#ai-result");
-    const result = await api("/submissions/" + id + "/ai-check", {
+    const result = await api("/submissions/" + id + (item.is_bundle ? "/files/ai-check" : "/ai-check"), {
       method: "POST",
       json: {
         requirement: document.querySelector("#review-requirement").value,

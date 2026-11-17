@@ -1,0 +1,166 @@
+"use strict";
+const officeAccept = ".doc,.docx,.ppt,.pptx,.xls,.xlsx";
+const fileRoles = {template: "待填写模板（需要提交）", reference: "汇总数据（仅管理端可见）", instruction: "公共说明附件"};
+const fileSize = bytes => (bytes / 1024 / 1024).toFixed(2) + " MB";
+const roleOptions = selected => Object.entries(fileRoles).map(([value, label]) =>
+  '<option value="' + value + '" ' + (selected === value ? "selected" : "") + '>' + label + '</option>').join("");
+
+// Keep selected File objects in order across multiple picks; same-name files remain distinct.
+function filePicker(host, withRoles) {
+  let queued = [];
+  host.innerHTML = '<label>添加文件<input class="office-picker" type="file" multiple accept="' + officeAccept + '"></label>' +
+    '<p class="help">Word、PPT、Excel可混合多选，也可继续添加。每份最多10 MB，每批最多100 MB。文件按原格式保存，无需在模板中添加学号。</p><div class="file-queue"></div>';
+  const picker = host.querySelector("input");
+  const list = host.querySelector(".file-queue");
+  function render() {
+    list.innerHTML = queued.length ? table(["待上传文件", "大小", ...(withRoles ? ["用途"] : []), "操作"],
+      queued.map((entry, index) => [esc(entry.file.name), fileSize(entry.file.size),
+        ...(withRoles ? ['<select aria-label="' + esc(entry.file.name + '的用途') + '" data-queued-role="' + index + '">' + roleOptions(entry.role) + '</select>'] : []),
+        '<button type="button" data-remove-queued="' + index + '">移除</button>'])) : '<p class="muted">尚未选择文件</p>';
+    list.querySelectorAll("[data-remove-queued]").forEach(button => button.onclick = () => {queued.splice(Number(button.dataset.removeQueued), 1); render();});
+    list.querySelectorAll("[data-queued-role]").forEach(select => select.onchange = () => {queued[Number(select.dataset.queuedRole)].role = select.value;});
+  }
+  picker.addEventListener("change", () => {
+    queued.push(...Array.from(picker.files).map(file => ({file, role: "template"})));
+    picker.value = "";
+    render();
+  });
+  render();
+  return {get length() {return queued.length;}, appendTo(form) {
+    if (!queued.length) throw new Error("请至少添加一份文件");
+    if (queued.some(entry => entry.file.size > 10 * 1024 * 1024) || queued.reduce((n, entry) => n + entry.file.size, 0) > 100 * 1024 * 1024)
+      throw new Error("单份文件最多10 MB，每批最多100 MB，请分批上传");
+    for (const entry of queued) form.append("files", entry.file);
+    if (withRoles) form.set("roles", JSON.stringify(queued.map(entry => entry.role)));
+  }};
+}
+
+async function newCollection() {
+  const users = await api("/users");
+  const groups = [...new Set(users.map(person => person.group_name).filter(Boolean))].sort();
+  shell('<div class="heading"><div><h1>新建收集任务</h1><p class="muted">上传模板、汇总数据或说明附件，再选择接收用户。无需修改原始模板。</p></div></div>' +
+    '<form id="collection-create" class="card"><label for="collection-title">任务名称</label><input id="collection-title" required maxlength="200">' +
+    '<label for="collection-requirements">填写要求</label><textarea id="collection-requirements" maxlength="10000" placeholder="说明每份材料如何填写、核对哪些信息"></textarea>' +
+    '<h2>发布文件</h2><p>所有格式共用一个上传入口。模板、汇总数据和公共说明按用途区分，不按文件格式区分。</p><div id="collection-picker"></div>' +
+    '<h2>接收用户</h2><label for="recipient-group">按班级/小组筛选</label><select id="recipient-group"><option value="">全部用户</option>' +
+    groups.map(group => '<option value="' + esc(group) + '">' + esc(group) + '</option>').join("") +
+    '</select><div class="row actions"><button type="button" id="select-recipients">选择当前显示用户</button><button type="button" id="clear-recipients">清空选择</button></div>' +
+    '<p class="help">由账号记录提交归属；只有需要按汇总表自动核对个人数据时，数据表才需要可匹配账号的用户编号列。</p><div id="recipient-list"></div><p id="recipient-count"></p>' +
+    '<button class="primary actions" type="submit">保存收集任务</button></form>');
+  const picker = filePicker(document.querySelector("#collection-picker"), true);
+  const chosen = new Set();
+  const visible = () => users.filter(person => !document.querySelector("#recipient-group").value || person.group_name === document.querySelector("#recipient-group").value);
+  const render = () => {
+    document.querySelector("#recipient-list").innerHTML = table(["选择", "姓名", "用户编号", "班级/小组"], visible().map(person => [
+      '<input type="checkbox" aria-label="选择用户 ' + esc(person.id) + '" data-recipient="' + esc(person.id) + '" ' + (chosen.has(person.id) ? "checked" : "") + '>',
+      esc(person.display_name || "未填写"), esc(person.id), esc(person.group_name || "未填写")]));
+    document.querySelector("#recipient-count").textContent = "已选择 " + chosen.size + " 位用户";
+    document.querySelectorAll("[data-recipient]").forEach(box => box.onchange = () => {box.checked ? chosen.add(box.dataset.recipient) : chosen.delete(box.dataset.recipient); render();});
+  };
+  document.querySelector("#recipient-group").onchange = render;
+  document.querySelector("#select-recipients").onclick = () => {visible().forEach(person => chosen.add(person.id)); render();};
+  document.querySelector("#clear-recipients").onclick = () => {chosen.clear(); render();};
+  render();
+  bind("#collection-create", async () => {
+    if (!chosen.size) throw new Error("请先选择接收用户");
+    const form = new FormData();
+    form.set("title", document.querySelector("#collection-title").value);
+    form.set("requirements", document.querySelector("#collection-requirements").value);
+    form.set("recipients", JSON.stringify([...chosen]));
+    picker.appendTo(form);
+    const created = await api("/collections", {method: "POST", body: form});
+    await openTask(created.id);
+    notice("任务已保存，可设置审核方式并发布");
+  });
+}
+
+async function renderManagerFiles(base) {
+  const taskId = state.task.id;
+  const data = await api(base + "/files");
+  if (state.task?.id !== taskId || !document.querySelector("#review-settings")) return;
+  if (state.task.collection_mode === "files") for (const id of ["generate", "generate-preview"]) document.getElementById(id)?.remove();
+  const section = document.createElement("section");
+  section.className = "card";
+  document.querySelector("#review-settings").before(section);
+  const admin = state.task.can_manage;
+  section.innerHTML = '<h2>发布文件</h2><p class="help">删除后用户不能继续下载该文件，可在这里恢复。已提交的材料版本不会被删除。</p>' +
+    table(["文件", "用途", "状态", "操作"], data.files.map(file => [esc(file.name),
+      admin ? '<select aria-label="' + esc(file.name + '的用途') + '" data-file-role="' + file.id + '">' + roleOptions(file.role) + '</select>' : esc(fileRoles[file.role]),
+      file.deleted ? "已删除" : "已发布文件", '<div class="row">' + (!file.deleted ? '<button type="button" data-task-download="' + file.id + '">下载</button>' : '') +
+      (admin ? '<button type="button" data-task-change="' + file.id + '" data-action="' + (file.deleted ? "restore" : "delete") + '">' + (file.deleted ? "恢复" : "删除") + '</button>' : '') + '</div>'])) +
+    (admin ? '<form id="add-task-files"><h3>继续添加文件</h3><div id="task-file-picker"></div><button class="actions">上传选中文件</button></form>' : '');
+  section.querySelectorAll("[data-task-download]").forEach(button => button.onclick = () => download('/task-files/' + button.dataset.taskDownload + '/download', data.files.find(f => f.id === button.dataset.taskDownload).name).catch(e => notice(e.message, true)));
+  const change = async (id, action, role = null) => {
+    await api('/task-files/' + id, {method: "PATCH", json: {expected_revision: data.revision, action, role}});
+    await openTask(taskId);
+  };
+  section.querySelectorAll("[data-task-change]").forEach(button => button.onclick = () => change(button.dataset.taskChange, button.dataset.action).catch(e => notice(e.message, true)));
+  section.querySelectorAll("[data-file-role]").forEach(select => select.onchange = () => change(select.dataset.fileRole, "role", select.value).catch(e => notice(e.message, true)));
+  if (admin) {
+    const picker = filePicker(section.querySelector("#task-file-picker"), true);
+    bind("#add-task-files", async () => {
+      const form = new FormData(); picker.appendTo(form); form.set("expected_revision", data.revision);
+      await api(base + "/files", {method: "POST", body: form}); await openTask(taskId); notice("文件已添加");
+    });
+  }
+}
+
+async function filesUserTask(item) {
+  const taskId = state.task.id, base = "/tasks/" + taskId;
+  const [published, own] = await Promise.all([api(base + "/files"), api(base + "/my-files")]);
+  if (state.task?.id !== taskId) return;
+  const locked = item && item.status !== "returned";
+  const templates = published.files.filter(f => f.role === "template");
+  state.item = item || null;
+  state.draft = {revision: own.revision};
+  shell(taskHeading() + '<div class="grid"><div><section class="card"><h2>管理员发布的文件</h2><div id="public-files"></div></section>' +
+    '<section class="card"><h2>我的材料</h2>' + (item ? tag(item.status) : '<p>尚未提交</p>') +
+    '<p class="help">一个入口上传多份Word、PPT或Excel。填写人由登录账号记录，不要求文档含学号。检查前请明确每份材料对应哪个模板，避免比错文件。</p>' +
+    '<form id="upload-many"><div id="user-file-picker"></div><button class="actions" ' + (locked ? "disabled" : "") + '>上传并保存文件</button></form>' +
+    '<div id="my-file-list"></div><div class="row actions"><button id="submit-many" ' + (locked ? "disabled" : "") + '>直接提交管理员</button><button id="check-many" class="primary" ' + (locked ? "disabled" : "") + '>AI 检查并提交</button></div>' +
+    '<p class="help">删除当前草稿文件可恢复；已提交的每个版本保持不变。旧版.doc/.ppt及无法完整解析的图片或排版内容可上传保存，AI不能可靠核验时将保留人工审核。</p><div id="ai-submit-result"></div></section></div>' +
+    '<section class="card"><h2>审核记录与版本文件</h2><div id="history">尚未提交</div></section></div>');
+  const picker = filePicker(document.querySelector("#user-file-picker"), false);
+  if (locked) document.querySelector("#user-file-picker input").disabled = true;
+  const publicList = document.querySelector("#public-files");
+  publicList.innerHTML = table(["文件", "用途", "操作"], published.files.map(file => [esc(file.name), esc(fileRoles[file.role]), '<button data-public-file="' + file.id + '">下载</button>']));
+  publicList.querySelectorAll("[data-public-file]").forEach(button => button.onclick = () => download('/task-files/' + button.dataset.publicFile + '/download', published.files.find(f => f.id === button.dataset.publicFile).name).catch(e => notice(e.message, true)));
+  document.querySelector("#my-file-list").innerHTML = table(["文件", "对应模板", "状态", "操作"], own.files.map(file => [esc(file.name) + '<small> · ' + fileSize(file.size) + '</small>',
+    '<select aria-label="' + esc(file.name + '对应的模板') + '" data-link-file="' + file.id + '" ' + (locked || file.deleted ? "disabled" : "") + '><option value="">补充材料 / 尚未对应模板</option>' +
+    (!templates.some(t => t.id === file.template_id) && file.template_id ? '<option selected value="' + file.template_id + '">原模板已删除，请重新选择</option>' : '') +
+    templates.map(t => '<option value="' + t.id + '" ' + (file.template_id === t.id ? 'selected' : '') + '>' + esc(t.name) + '</option>').join("") + '</select>',
+    file.deleted ? "已删除" : "已保存", '<div class="row">' + (!file.deleted ? '<button data-own-download="' + file.id + '">下载</button>' : '') +
+    '<button data-own-change="' + file.id + '" data-action="' + (file.deleted ? "restore" : "delete") + '" ' + (locked ? "disabled" : "") + '>' + (file.deleted ? "恢复" : "删除") + '</button></div>']));
+  document.querySelectorAll("[data-own-download]").forEach(button => button.onclick = () => download('/user-files/' + button.dataset.ownDownload + '/download', own.files.find(f => f.id === button.dataset.ownDownload).name).catch(e => notice(e.message, true)));
+  const change = async (id, action, template_id = null) => {
+    await api('/user-files/' + id, {method: "PATCH", json: {expected_revision: own.revision, action, template_id}});
+    await openTask(taskId);
+  };
+  document.querySelectorAll("[data-own-change]").forEach(button => button.onclick = () => change(button.dataset.ownChange, button.dataset.action).catch(e => notice(e.message, true)));
+  document.querySelectorAll("[data-link-file]").forEach(select => select.onchange = () => change(select.dataset.linkFile, "link", select.value || null).catch(e => notice(e.message, true)));
+  bind("#upload-many", async () => {
+    const form = new FormData(); picker.appendTo(form); form.set("expected_revision", own.revision);
+    await api(base + "/my-files", {method: "POST", body: form}); await openTask(taskId); notice("文件已保存");
+  });
+  for (const [button, route] of [["#submit-many", "submit"], ["#check-many", "ai-submit"]]) bind(button, async () => {
+    if (picker.length) throw new Error("还有选中的文件未上传，请先上传并保存");
+    if (!own.files.some(f => !f.deleted)) throw new Error("请至少上传一份材料");
+    const result = await api(base + "/files/" + route, {method: "POST", json: {expected_revision: own.revision, expected_version: item?.version || 0}});
+    if (state.task?.id !== taskId || state.draft?.revision !== own.revision) return;
+    if (route === "submit" || result.submitted) {await openTask(taskId); notice("整份材料包已提交管理端");}
+    else showAiResult(result);
+  });
+  if (!locked && own.files.some(f => f.legacy && !f.deleted)) {
+    const button = document.createElement("button"); button.id = "legacy-editor"; button.textContent = "打开原有字段编辑助手";
+    document.querySelector("#my-file-list").after(button);
+    bind("#legacy-editor", async () => {
+      await userTask(item);
+      for (const id of ["upload", "submit", "ai-submit", "precheck"]) document.getElementById(id)?.remove();
+      const back = document.createElement("button"); back.textContent = "返回全部文件"; back.onclick = () => openTask(taskId);
+      document.querySelector("main").prepend(back);
+    });
+  }
+  if (item) renderHistory(await api('/submissions/' + item.id), "#history");
+  const result = await api(base + "/files/ai-result");
+  if (result && state.task?.id === taskId) showAiResult(result);
+}
