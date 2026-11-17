@@ -2,23 +2,22 @@
 
 面向通用材料收集与审核的应用，包含用户端、管理端及同源后端。
 
+**组员和编码AI首次接手，请先看 [组员启动、测试与开发手册](docs/组员启动测试与开发手册.md)。** 包含从克隆到启动、虚构测试样例、A/B回归清单、修改入口、PR流程及可直接复制给AI的提示词。完整交接代码以 `main` 为基线。
+
 ## 本地运行
 
-使用 Python 3.11 或更新版本，在仓库根目录运行。
+已验证 Python 3.11.9。推荐使用Python 3.11，在仓库根目录运行（以下为Windows PowerShell）。无需npm前端开发服务或额外数据库服务。
 
 ~~~powershell
-python -m venv .venv
+py -3.11 -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python -m backend.manage examples
+$env:BANSHEN_DATA_DIR = Join-Path (Get-Location) 'private-data/dev'
 .venv/Scripts/python -m backend.manage user --username admin --role admin
-.venv/Scripts/python -m backend.manage user --username first --role reviewer
-.venv/Scripts/python -m backend.manage user --username last --role final_reviewer
-.venv/Scripts/python -m backend.manage user --username 001 --role user
-.venv/Scripts/python -m backend.manage user --username 002 --role user
+.venv/Scripts/python -m scripts.demo_materials
 .venv/Scripts/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ~~~
 
-创建账号时交互输入密码。默认数据存放在被 Git 忽略的 private-data 目录，可以用 BANSHEN_DATA_DIR 指定独立目录。示例文件生成于 private-data/examples，全部为虚构资料。
+创建账号时交互输入密码，已有管理员不要重复创建。普通用户从网页注册，填写姓名和班级/小组；新电脑没有默认账号或预设密码。上面的数据库位于被Git忽略的 `private-data/dev/app.sqlite`，每次新终端启动服务前都设置相同的 `BANSHEN_DATA_DIR`；不设置时默认使用 `private-data/app.sqlite`。虚构正常/错误样例生成于 `private-data/team-examples`，账号与文件用法见手册。旧结构化样例仍可用 `backend.manage examples` 生成。
 
 打开 http://127.0.0.1:8000 使用用户端和管理端。打开 http://127.0.0.1:8000/docs 可以浏览和试调接口，http://127.0.0.1:8000/openapi.json 提供机器可读的接口契约。登录获得 token 后，在请求头传 Authorization: Bearer <token>。
 
@@ -86,7 +85,7 @@ AI先要求材料姓名与账号登记姓名（注册页姓名、display_name）
 
 模板及汇总表支持“用户编号”字段，兼容历史“学号”字段。数据库与部分接口保留 student_id、studentId 和 student 角色代码，以兼容已有记录。创建新普通用户使用 --role user；界面统一显示为用户。
 
-当前本地演示运行在 http://127.0.0.1:8001，使用隔离的 private-data/ui-demo 数据。演示账号为 admin、reviewer、final、001、002，密码统一为 Demo2026!，仅用于本机虚构资料演示。常规启动使用 8000 和自己创建的账号。
+组长电脑曾使用8001端口和 `private-data/ui-demo` 作本机演示，这些账号、材料和数据库不随GitHub分发。组员按本手册使用8000、自己的开发库和自己创建的账号；不要把组长电脑的路径或演示密码当成新安装的默认配置。
 
 
 任务卡片提供“撤回并修改”和“删除任务”，仅所属管理员与该任务已指派审批员可用。撤回后进入独立修改页，修改名称、要求、接收用户及发布文件后重新发布。删除会让任务和卡片从正常列表消失并停止所有访问，可从管理侧“已删除任务”恢复；历史材料保留，恢复后需重新发布。审批员不能操作未指派给自己的任务，普通用户没有这些按钮或接口权限。
