@@ -493,23 +493,26 @@ table { font-size: 14px; font-variant-numeric: tabular-nums; }
   z-index: -1;
   pointer-events: none;
   width: 220px;
-  height: 300px;
-  right: -20px;
-  bottom: -100px;
-  border: 1px solid #b7ecda65;
-  border-radius: 10px;
-  background: repeating-linear-gradient(180deg, transparent 0 29px, #b7ecda22 29px 30px) center / 65% 68% no-repeat, #e3faf208;
-  transform: rotate(-18deg);
-  animation: paper-drift 12s ease-in-out infinite alternate;
+  height: 280px;
+  right: 5%;
+  bottom: 5%;
+  border: 1px solid #c9f6e2a6;
+  border-radius: 16px;
+  background: linear-gradient(#d9f4e580, #d9f4e580) 28px 34px / 76px 8px no-repeat,
+    repeating-linear-gradient(180deg, transparent 0 27px, #d9f4e54d 27px 29px) 50% 65% / 74% 58% no-repeat, #b7ecda24;
+  box-shadow: 0 20px 48px #00251826;
+  transform: rotate(-14deg);
+  animation: paper-drift 6s ease-in-out infinite;
+  transition: translate 650ms cubic-bezier(.22, 1.25, .36, 1), rotate 650ms cubic-bezier(.22, 1.25, .36, 1);
 }
-.login .intro::after { width: 180px; height: 248px; right: 120px; bottom: -140px; opacity: .6; animation: paper-drift-back 15s ease-in-out infinite alternate; }
+.login .intro::after { width: 180px; height: 228px; right: 24%; bottom: 2%; opacity: .8; animation: paper-drift-back 7.5s ease-in-out infinite; }
 .login-form { max-width: 420px; padding: 48px 24px; }
 .login-form .brand { font-size: 26px; font-weight: 600; color: #00482f; margin-bottom: 24px; }
 .login-form button { min-height: 46px; }
 .login-form input { min-height: 46px; }
 @keyframes login-copy-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes paper-drift { from { transform: translateY(0) rotate(-18deg); } to { transform: translateY(-28px) rotate(-11deg); } }
-@keyframes paper-drift-back { from { transform: translateY(0) rotate(10deg); } to { transform: translateY(-18px) rotate(16deg); } }
+@keyframes paper-drift { 0%, 100% { transform: translateY(12px) rotate(-14deg); } 50% { transform: translateY(-32px) rotate(-5deg); } }
+@keyframes paper-drift-back { 0%, 100% { transform: translateY(-12px) rotate(9deg); } 50% { transform: translateY(20px) rotate(18deg); } }
 @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
 @media (max-width: 850px) {
   .layout { grid-template-columns: 1fr; }
@@ -524,7 +527,8 @@ table { font-size: 14px; font-variant-numeric: tabular-nums; }
   .login .intro { padding: 32px; }
   .login .intro h1 { margin: 24px 0 16px; font-size: 32px; }
   .login .intro p { font-size: 14px; }
-  .login .intro::before, .login .intro::after { opacity: .25; }
+  .login .intro::before { width: 150px; height: 190px; right: -24px; bottom: -65px; opacity: .45; }
+  .login .intro::after { width: 120px; height: 150px; right: 60px; bottom: -90px; opacity: .3; }
 }
 @media (max-width: 600px) {
   .card { padding: 16px; }
@@ -539,4 +543,97 @@ table { font-size: 14px; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   .login .intro h1, .login .intro p, .login .intro::before, .login .intro::after { animation: none; }
   button, .task { transition: none; }
+}
+
+/* Original CSS interactions inspired by Bencho's card-stack and sweep-button
+   demos. No third-party component code or interaction library is loaded. */
+.login { position: relative; }
+.login::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  left: calc(50% - 1px);
+  top: 0;
+  bottom: 0;
+  width: 72px;
+  background: url("login-seam.svg") left top / 100% 100% no-repeat;
+}
+button, aside button, input::file-selector-button {
+  border-radius: 12px;
+  transition: transform 360ms cubic-bezier(.2, 1.4, .4, 1),
+    box-shadow 220ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+button.primary { position: relative; overflow: hidden; box-shadow: 0 3px 0 #00482f38; }
+button.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 15%, #ffffff24 45%, #ffffff38 50%, transparent 75%);
+  transform: translateX(-140%);
+  transition: transform 650ms cubic-bezier(.22, 1, .36, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 6px 16px #0036231a; }
+  button.primary:not(:disabled):hover { box-shadow: 0 7px 20px #00482f30, 0 2px 0 #00482f30; }
+  button.primary:not(:disabled):hover::after { transform: translateX(140%); }
+  aside button:not(:disabled):hover { transform: translateX(3px); box-shadow: none; }
+  input::file-selector-button:hover { background: #e3faf2; transform: translateY(-1px); }
+  .login .intro:hover::before { translate: 6px -12px; rotate: 4deg; }
+  .login .intro:hover::after { translate: -14px -8px; rotate: -6deg; }
+}
+button:not(:disabled):active, aside button:not(:disabled):active {
+  transform: translateY(1px) scale(.97);
+  box-shadow: 0 1px 2px #0036231a;
+  transition-duration: 80ms;
+}
+button:disabled { transform: none; box-shadow: none; }
+button.primary:disabled::after { opacity: 0; }
+@media (max-width: 850px) {
+  .login::before {
+    display: block;
+    position: relative;
+    grid-area: 1 / 1;
+    align-self: end;
+    left: auto;
+    top: auto;
+    bottom: auto;
+    width: 100%;
+    height: 48px;
+    margin-bottom: -1px;
+    background-image: url("login-seam-mobile.svg");
+  }
+  .login .intro { grid-area: 1 / 1; padding-bottom: 64px; border-bottom: 0; }
+  .login .login-form { grid-area: 2 / 1; }
+  aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "brand brand" "home deleted" "users users" "account logout";
+    gap: 8px;
+    padding: 20px;
+    align-items: center;
+  }
+  aside .brand { grid-area: brand; margin: 0 0 8px; }
+  aside #home { grid-area: home; }
+  aside #deleted-tasks { grid-area: deleted; }
+  aside #users { grid-area: users; }
+  aside .account { grid-area: account; margin: 8px 0 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
+  aside #logout { grid-area: logout; margin-top: 8px; justify-self: end; width: auto; padding: 8px 20px; }
+  aside button { width: 100%; text-align: center; margin: 0; padding: 10px 8px; }
+  aside:not(:has(#users)) { grid-template-areas: "brand brand" "home deleted" "account logout"; }
+  aside:has(#recycle-bin) { grid-template-areas: "brand brand" "home home" "subnav subnav" "account logout"; }
+  aside .subnav { grid-area: subnav; margin: 0 0 0 12px; padding-left: 12px; }
+  aside .subnav button { text-align: left; }
+  aside:not(:has(#deleted-tasks)):not(:has(.subnav)) { grid-template-areas: "brand brand" "home home" "account logout"; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, aside button, input::file-selector-button, button.primary::after,
+  .login .intro::before, .login .intro::after { transition: none; }
+  button:not(:disabled):hover, button:not(:disabled):active,
+  aside button:not(:disabled):hover, aside button:not(:disabled):active,
+  input::file-selector-button:hover { transform: none; }
+  .login .intro:hover::before, .login .intro:hover::after { translate: none; rotate: none; }
+  button.primary::after { display: none; }
 }
