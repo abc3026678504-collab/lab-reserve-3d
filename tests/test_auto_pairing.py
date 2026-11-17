@@ -60,7 +60,8 @@ def test_word_only_with_public_excel_automatically_paired(monkeypatch, passed):
 
 
 @pytest.mark.parametrize('fault', ['scope', 'request', 'missing', 'duplicate', 'foreign_template',
-                                 'invented_quote', 'uncertain', 'supplement', 'timeout', 'cross_pair'])
+                                 'invented_quote', 'uncertain', 'supplement', 'timeout', 'cross_pair',
+                                 'extra_fields', 'invalid_json'])
 def test_bad_or_ambiguous_matching_never_auto_submits(monkeypatch, fault):
     files, sources = scenario()
     async def model(system, payload):
@@ -70,6 +71,7 @@ def test_bad_or_ambiguous_matching_never_auto_submits(monkeypatch, fault):
             response['issues'][0]['evidence_ids'] = ['user:u', 'template:other-task']
             return json.dumps(response)
         if fault == 'timeout': raise httpx.ReadTimeout('test timeout')
+        if fault == 'invalid_json': return 'not a valid JSON response'
         response = match_response(payload)
         match = response['matches'][0]
         if fault == 'scope': response['scope_id'] = 'other-task'
@@ -78,12 +80,17 @@ def test_bad_or_ambiguous_matching_never_auto_submits(monkeypatch, fault):
         if fault == 'duplicate': response['matches'] *= 2
         if fault == 'foreign_template': match['template_id'] = 'i'
         if fault == 'invented_quote': match['material_quote'] = '不存在的文档内容'
+        if fault == 'extra_fields': response['type'] = 'json_object'
         if fault in ('uncertain', 'supplement'):
             match.update(status=fault, template_id=None, material_quote='', template_quote='')
         return json.dumps(response)
     monkeypatch.setattr(ai, '_model_json', model)
     result = run(files, sources)
     assert not result['passed'] and not result['available']
+    if fault in ('extra_fields', 'invalid_json'):
+        assert '返回格式不符合约定' in result['summary']
+        assert 'errors.pydantic.dev' not in result['summary']
+        assert 'json_object' not in result['summary']
     if fault == 'supplement':
         assert '原始模板.docx' in result['summary']
         assert '参考说明.xlsx' not in result['summary']

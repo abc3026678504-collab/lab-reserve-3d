@@ -3,7 +3,7 @@ import json
 import secrets
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
 class Match(BaseModel):
@@ -47,8 +47,13 @@ async def resolve_pairs(files, templates, sources, binding, requirements):
             'template_id(matched时为候选真实ID，否则null)、material_quote、template_quote。'
             'matched时两个quote分别逐字摘录对应正文中能说明文档类型的标题或字段结构（至少4个非空白字符）；'
             '每个quote必须是原文中一个连续片段，优先只摘短标题，禁止调换字段顺序、拼接或改写。'
-            '只引用姓名或通用标签不足以确定模板。非matched时quote为空字符串。', payload)
-        result = Matches.model_validate_json(raw)
+            '只引用姓名或通用标签不足以确定模板。非matched时quote为空字符串。'
+            '顶层只能有request_id、scope_id、matches这三个键，每个match也只能有上面指定的五个键。'
+            '直接返回业务JSON对象，不要type、json_object、response_format字段，不要Markdown代码围栏。', payload)
+        try:
+            result = Matches.model_validate_json(raw)
+        except ValidationError:
+            raise ValueError('自动识别服务返回格式不符合约定，未完成核验。请重试或手动指定模板；已上传文件保留') from None
         if (result.request_id != request_id or result.scope_id != binding['scopeId']
                 or sorted(m.file_id for m in result.matches) != sorted(f['id'] for f in pending)):
             raise ValueError('自动识别结果与本次材料不一致，请重试或手动指定模板')
