@@ -119,22 +119,23 @@ async function filesUserTask(item) {
     '<p class="help">只上传你完成的材料，公共说明和汇总数据不用重复上传。AI会自动识别成品对应的模板；不确定时才请你确认。材料姓名须与账号登记姓名一致，再按姓名核对总表。</p>' +
     '<form id="upload-many"><div id="user-file-picker"></div><button class="actions" ' + (locked ? "disabled" : "") + '>上传并保存文件</button></form>' +
     '<div id="my-file-list"></div><div class="row actions"><button id="submit-many" ' + (locked ? "disabled" : "") + '>直接提交管理员</button><button id="check-many" class="primary" ' + (locked ? "disabled" : "") + '>AI 检查并提交</button></div>' +
-    '<p class="help">删除当前草稿文件可恢复；已提交的每个版本保持不变。旧版.doc/.ppt及无法完整解析的图片或排版内容可上传保存，AI不能可靠核验时将保留人工审核。</p><div id="ai-submit-result"></div></section></div>' +
+    '<p class="help">审核未通过不会自动删除。点击删除后，旧文件会移到左侧“材料工作台 → 回收站”，可下载或恢复；历史提交版本保留。旧版.doc/.ppt及无法完整解析的内容保留人工审核。</p><div id="ai-submit-result"></div></section></div>' +
     '<section class="card"><h2>审核记录与版本文件</h2><div id="history">尚未提交</div></section></div>');
   const picker = filePicker(document.querySelector("#user-file-picker"), false);
   if (locked) document.querySelector("#user-file-picker input").disabled = true;
   const publicList = document.querySelector("#public-files");
   publicList.innerHTML = table(["文件", "用途", "操作"], published.files.map(file => [esc(file.name), esc(fileRoles[file.role]), '<button data-public-file="' + file.id + '">下载</button>']));
   publicList.querySelectorAll("[data-public-file]").forEach(button => button.onclick = () => download('/task-files/' + button.dataset.publicFile + '/download', published.files.find(f => f.id === button.dataset.publicFile).name).catch(e => notice(e.message, true)));
-  document.querySelector("#my-file-list").innerHTML = table(["文件", "成品识别", "状态", "操作"], own.files.map(file => [esc(file.name) + '<small> · ' + fileSize(file.size) + '</small>',
+  document.querySelector("#my-file-list").innerHTML = table(["文件", "成品识别", "状态", "操作"], own.files.filter(file => !file.deleted).map(file => [esc(file.name) + '<small> · ' + fileSize(file.size) + '</small>',
     (!templates.length ? '按管理员要求检查（无必交模板）' : '<details><summary>' + (templates.some(t => t.id === file.template_id) ? '已手动指定模板' : '自动识别（可手动指定模板）') + '</summary><select aria-label="' + esc(file.name + '对应的模板') + '" data-link-file="' + file.id + '" ' + (locked || file.deleted ? "disabled" : "") + '><option value="">自动识别，无需选择</option>' +
     templates.map(t => '<option value="' + t.id + '" ' + (file.template_id === t.id ? 'selected' : '') + '>' + esc(t.name) + '</option>').join("") + '</select></details>'),
-    file.deleted ? "已删除" : "已保存", '<div class="row">' + (!file.deleted ? '<button data-own-download="' + file.id + '">下载</button>' : '') +
-    '<button data-own-change="' + file.id + '" data-action="' + (file.deleted ? "restore" : "delete") + '" ' + (locked ? "disabled" : "") + '>' + (file.deleted ? "恢复" : "删除") + '</button></div>']));
+    "已保存", '<div class="row"><button data-own-download="' + file.id + '">下载</button>' +
+    '<button data-own-change="' + file.id + '" data-action="delete" ' + (locked ? "disabled" : "") + '>删除</button></div>']));
   document.querySelectorAll("[data-own-download]").forEach(button => button.onclick = () => download('/user-files/' + button.dataset.ownDownload + '/download', own.files.find(f => f.id === button.dataset.ownDownload).name).catch(e => notice(e.message, true)));
   const change = async (id, action, template_id = null) => {
     await api('/user-files/' + id, {method: "PATCH", json: {expected_revision: own.revision, action, template_id}});
     await openTask(taskId);
+    if (action === "delete") notice("文件已移入回收站，可从左侧二级菜单下载或恢复。");
   };
   document.querySelectorAll("[data-own-change]").forEach(button => button.onclick = () => change(button.dataset.ownChange, button.dataset.action).catch(e => notice(e.message, true)));
   document.querySelectorAll("[data-link-file]").forEach(select => select.onchange = () => change(select.dataset.linkFile, "link", select.value || null).catch(e => notice(e.message, true)));
@@ -163,4 +164,27 @@ async function filesUserTask(item) {
   if (item) renderHistory(await api('/submissions/' + item.id), "#history");
   const result = await api(base + "/files/ai-result");
   if (result && state.task?.id === taskId) showAiResult(result);
+}
+
+
+async function recycleBin() {
+  const files = await api('/recycle-bin');
+  state.task = null;
+  state.draft = null;
+  shell('<div class="heading"><div><h1>回收站</h1><p class="muted">这里存放你主动删除的材料。恢复后会回到原任务；历史提交版本始终保留。</p></div></div>' +
+    '<section class="card">' + (files.length ? table(['文件', '所属任务', '删除时间', '操作'], files.map(file => [
+      esc(file.name) + '<small> · ' + fileSize(file.size) + '</small>', esc(file.task_title),
+      esc(file.deleted_at ? new Date(file.deleted_at).toLocaleString() : '历史删除记录'),
+      '<div class="row"><button data-trash-download="' + file.id + '">下载</button>' +
+      '<button data-trash-restore="' + file.id + '" ' + (file.can_restore ? '' : 'disabled') + '>恢复到原任务</button></div>' +
+      (file.can_restore ? '' : '<small>任务未发布、已撤回或材料正在审核时，暂不能恢复。</small>')])) :
+      '<p class="empty">回收站为空。</p>') + '</section>');
+  document.querySelectorAll('[data-trash-download]').forEach(button => button.onclick = () =>
+    download('/recycle-bin/' + button.dataset.trashDownload + '/download', files.find(f => f.id === button.dataset.trashDownload).name).catch(e => notice(e.message, true)));
+  document.querySelectorAll('[data-trash-restore]').forEach(button => bind('[data-trash-restore="' + button.dataset.trashRestore + '"]', async () => {
+    const file = files.find(f => f.id === button.dataset.trashRestore);
+    await api('/user-files/' + file.id, {method: 'PATCH', json: {action: 'restore', expected_revision: file.revision}});
+    await recycleBin();
+    notice('文件已恢复到“' + file.task_title + '”，可返回材料工作台查看。');
+  }));
 }

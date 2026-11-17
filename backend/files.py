@@ -231,7 +231,11 @@ def change_user_file(file_id: str, body: FileChange, user=Depends(current_user))
         editable(db, task, user)
         check_revision(revision(db, task["id"], user["id"]), body.expected_revision)
         if body.action in ("delete", "restore"):
-            db.execute("UPDATE user_files SET deleted=? WHERE id=?", (int(body.action == "delete"), file_id))
+            deleted = int(body.action == "delete")
+            if row["deleted"] == deleted:
+                raise HTTPException(409, "文件状态已变化，请刷新")
+            db.execute("UPDATE user_files SET deleted=?,deleted_at=? WHERE id=?",
+                       (deleted, now() if deleted else None, file_id))
         elif body.action == "link":
             if body.template_id and not db.execute("SELECT 1 FROM task_files WHERE id=? AND task_id=? AND role='template' AND deleted=0",
                                                    (body.template_id, task["id"])).fetchone():
@@ -241,6 +245,33 @@ def change_user_file(file_id: str, body: FileChange, user=Depends(current_user))
             raise ValueError("无效文件操作")
         bump(db, task["id"], user["id"])
     return {"revision": body.expected_revision + 1}
+
+
+@router.get("/recycle-bin")
+def recycle_bin(user=Depends(current_user)):
+    if user["role"] != "student":
+        raise HTTPException(403, "回收站仅展示本人提交材料")
+    with connection() as db:
+        rows = db.execute("SELECT f.id,f.name,f.task_id,f.deleted_at,length(f.document) AS size,t.title AS task_title,"
+                          "t.published,t.roster,s.status,coalesce(d.revision,0) AS revision FROM user_files f "
+                          "JOIN tasks t ON t.id=f.task_id "
+                          "LEFT JOIN file_drafts d ON d.task_id=f.task_id AND d.user_id=f.user_id "
+                          "LEFT JOIN submissions s ON s.task_id=f.task_id AND s.student_id=f.user_id "
+                          "WHERE f.user_id=? AND f.deleted=1 ORDER BY f.deleted_at DESC,f.created DESC,f.id",
+                          (user["id"],)).fetchall()
+        return [{"id": r["id"], "name": r["name"], "task_id": r["task_id"], "task_title": r["task_title"],
+                 "size": r["size"], "deleted_at": r["deleted_at"], "revision": r["revision"],
+                 "can_restore": bool(r["published"] and r["status"] in (None, "returned") and
+                                     any(person["学号"] == user["id"] for person in json.loads(r["roster"])))} for r in rows]
+
+
+@router.get("/recycle-bin/{file_id}/download")
+def download_recycled_file(file_id: str, user=Depends(current_user)):
+    with connection() as db:
+        row = db.execute("SELECT * FROM user_files WHERE id=? AND user_id=? AND deleted=1", (file_id, user["id"])).fetchone()
+        if row is None:
+            raise HTTPException(404, "回收站文件不存在")
+    return download_file(row)
 
 
 @router.get("/user-files/{file_id}/download")
@@ -266,6 +297,7 @@ def bundle_snapshot(db, task, user):
     binding = {"checkPolicy": 5, "registeredName": account[0] if account else "", "taskId": task["id"], "taskTitle": task["title"], "userId": user["id"],
                "draftRevision": revision(db, task["id"], user["id"]), "filesRevision": task["files_revision"],
                "requirementsSha256": digest(task["requirements"]), "published": task["published"],
+               "publicationRevision": task["publication_revision"],
                "reviewConfig": [task[k] for k in ("review_mode", "initial_reviewer_id", "final_reviewer_id", "review_revision")],
                "files": [metadata(r) for r in own], "sources": [metadata(r) for r in sources]}
     binding["documentSha256"] = digest(binding["files"])
@@ -383,6 +415,7 @@ def submitted_snapshot(db, item, task, extra):
     sources = [dict(r) for r in db.execute("SELECT * FROM task_files WHERE task_id=? AND deleted=0 ORDER BY id", (task["id"],))]
     binding = {"checkPolicy": 5, "registeredName": account[0] if account else "", "taskId": task["id"], "userId": item["student_id"], "submissionId": item["id"], "version": item["version"],
                "status": item["status"], "files": [metadata(r) for r in files], "sources": [metadata(r) for r in sources],
+               "publicationRevision": task["publication_revision"], "published": task["published"],
                "filesRevision": task["files_revision"], "reviewRevision": task["review_revision"],
                "requirements": digest(task["requirements"]), "extra": digest(extra)}
     binding["scopeId"] = digest(binding)
@@ -398,6 +431,8 @@ async def check_submitted_bundle(submission_id: str, body: BundleReview, user=De
         task = task_for(db, item["task_id"], user)
         if not inspects(task, user):
             raise HTTPException(403, "无权审查此任务")
+        if not task["published"]:
+            raise HTTPException(409, "任务已撤回，重新发布后可继续审核")
         if item["version"] != body.expected_version:
             raise HTTPException(409, "材料版本已更新，请刷新")
         binding, files, sources = submitted_snapshot(db, item, task, body.requirement)

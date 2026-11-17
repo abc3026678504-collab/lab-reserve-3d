@@ -141,6 +141,14 @@ function shell(content) {
     document.querySelector("aside #home").after(button);
     bind("#users", userDirectory);
   }
+  if (state.user.role === "student") {
+    const menu = document.createElement("nav");
+    menu.className = "subnav";
+    menu.setAttribute("aria-label", "材料工作台二级菜单");
+    menu.innerHTML = '<button id="recycle-bin">回收站</button>';
+    document.querySelector("aside #home").after(menu);
+    bind("#recycle-bin", recycleBin);
+  }
   bind("#logout", () => {
     state.token = null;
     state.user = null;
@@ -188,7 +196,7 @@ async function home() {
                 '</h2><p class="muted">' +
                 esc(t.requirements || "按模板完成材料并提交审核") +
                 "</p></div><div>" +
-                tag(t.published ? "已发布" : "待发布") +
+                tag(t.published ? "已发布" : t.withdrawn ? "已撤回" : "待发布") +
                 ' <button data-task="' +
                 esc(t.id) +
                 '">打开任务 →</button></div></div></section>',
@@ -308,7 +316,7 @@ function taskHeading() {
     "</p><p class=\"muted\">" +
     (state.task.review_mode === "admin" ? "审核流程：管理员全权审核" : "审核流程：初审 → 终审") +
     "</p></div>" +
-    tag(state.task.published ? "已发布" : "待发布") +
+    tag(state.task.published ? "已发布" : state.task.withdrawn ? "已撤回" : "待发布") +
     "</div>"
   );
 }
@@ -619,7 +627,10 @@ async function managerTask(items) {
       (admin
         ? '<button id="publish" class="primary" ' +
           (state.task.published ? "disabled" : "") +
-          '>发布给用户</button><button id="generate-preview">预览批量生成</button><button id="generate">打包下载个人 Word</button>'
+          '>' + (state.task.withdrawn ? '重新发布任务' : '发布给用户') + '</button>' +
+          (state.task.published ? '<button id="withdraw">撤回任务</button>' : '') +
+          (state.task.withdrawn ? '<span class="help">任务已撤回，暂停提交和审核；原材料及记录保留。</span>' : '') +
+          '<button id="generate-preview">预览批量生成</button><button id="generate">打包下载个人 Word</button>'
         : "") +
       '<button id="export">导出审核汇总</button></div></div><div id="generation"></div></section><section class="card"><div class="row spread"><h2>材料收集与审核</h2><select id="filter" style="width:180px"><option value="">全部状态</option><option value="unsubmitted">未提交</option><option value="pending_initial">待初审</option><option value="pending_final">待终审</option><option value="returned">退回修改</option><option value="approved">已通过</option></select></div><div id="submission-list"></div></section><div id="review-panel"></div>',
   );
@@ -731,9 +742,15 @@ async function managerTask(items) {
   document.querySelector("#filter").addEventListener("change", list);
   document.querySelector("#task-group")?.addEventListener("change", list);
   bind("#publish", async () => {
-    await api(base + "/publish", { method: "POST" });
+    await api(base + "/publish", { method: "POST", json: {expected_revision: state.task.publication_revision} });
     await openTask(state.task.id);
     notice("任务已发布");
+  });
+  bind("#withdraw", async () => {
+    const taskId = state.task.id;
+    await api(base + "/withdraw", {method: "POST", json: {expected_revision: state.task.publication_revision}});
+    await openTask(taskId);
+    notice("任务已撤回，用户暂不能提交；已有材料和审核记录已保留，可重新发布。");
   });
   bind("#generate-preview", async () => {
     const rows = await api(base + "/generation-preview");

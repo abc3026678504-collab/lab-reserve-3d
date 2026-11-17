@@ -134,7 +134,7 @@ def test_bundle_ai_snapshot_and_automatic_submission(collection, monkeypatch, ch
             if change=='delete': connection.execute('UPDATE user_files SET deleted=1 WHERE id=?',(files[0]['id'],))
             if change=='source': connection.execute('UPDATE tasks SET files_revision=files_revision+1 WHERE id=?',(task_id,))
             if change=='link': connection.execute('UPDATE user_files SET name=? WHERE id=?',('changed.docx',files[0]['id']))
-            if change=='add': connection.execute('INSERT INTO user_files SELECT ?,task_id,user_id,name,mime,document,template_id,deleted,legacy,created FROM user_files WHERE id=?',('new-file',files[0]['id']))
+            if change=='add': connection.execute('INSERT INTO user_files(id,task_id,user_id,name,mime,document,template_id,deleted,legacy,created) SELECT ?,task_id,user_id,name,mime,document,template_id,deleted,legacy,created FROM user_files WHERE id=?',('new-file',files[0]['id']))
         return {'available':True,'passed':True,'summary':'通过','issues':[]}
     monkeypatch.setattr(bundle_ai,'check_bundle',check)
     response = client.post(f'/api/tasks/{task_id}/files/ai-submit', headers=headers['001'],json={'expected_revision':1})

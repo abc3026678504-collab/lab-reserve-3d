@@ -13,7 +13,7 @@ def sync_legacy_draft(db, task_id, user_id, document, created):
         return
     template = db.execute("SELECT id FROM task_files WHERE task_id=? AND role='template' AND deleted=0 ORDER BY id LIMIT 1",
                           (task_id,)).fetchone()
-    existing = db.execute("SELECT id,document,deleted FROM user_files WHERE task_id=? AND user_id=? AND legacy=1",
+    existing = db.execute("SELECT id,document,deleted FROM user_files WHERE task_id=? AND user_id=? AND legacy=1 AND deleted=0 ORDER BY created DESC LIMIT 1",
                           (task_id, user_id)).fetchone()
     db.execute("INSERT OR IGNORE INTO file_drafts VALUES(?,?,0)", (task_id, user_id))
     if existing and existing["document"] == document and not existing["deleted"]:

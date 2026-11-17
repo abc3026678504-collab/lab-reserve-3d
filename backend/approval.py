@@ -35,6 +35,7 @@ def approval_scope(task, draft, user_id, version):
         "templateSha256": digest(task["template"]), "documentSha256": digest(draft["document"]),
         "requirementsSha256": digest(task["requirements"]), "mappingSha256": digest(mapping),
         "referenceSha256": digest(reference), "published": bool(task["published"]),
+        "publicationRevision": task.get("publication_revision", 0),
         "reviewConfig": {key: task.get(key) for key in
                          ("review_mode", "initial_reviewer_id", "final_reviewer_id", "review_revision")},
     }

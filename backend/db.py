@@ -61,6 +61,9 @@ def initialize():
         CREATE TABLE IF NOT EXISTS review_config_history (
           id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id),
           actor TEXT NOT NULL, previous TEXT NOT NULL, current TEXT NOT NULL, created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS task_publication_history (
+          id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), actor TEXT NOT NULL,
+          action TEXT NOT NULL, revision INTEGER NOT NULL, created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS task_files (
           id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), name TEXT NOT NULL,
           mime TEXT NOT NULL, document BLOB NOT NULL, role TEXT NOT NULL,
@@ -93,9 +96,14 @@ def initialize():
                                  ("review_revision", "INTEGER NOT NULL DEFAULT 0"),
                                  ("collection_mode", "TEXT NOT NULL DEFAULT 'structured'"),
                                  ("files_revision", "INTEGER NOT NULL DEFAULT 0"),
+                                 ("withdrawn", "INTEGER NOT NULL DEFAULT 0"),
+                                 ("publication_revision", "INTEGER NOT NULL DEFAULT 0"),
                                  ("files_migrated", "INTEGER NOT NULL DEFAULT 0")):
             if name not in task_columns:
                 db.execute(f"ALTER TABLE tasks ADD COLUMN {name} {definition}")
+        file_columns = {row["name"] for row in db.execute("PRAGMA table_info(user_files)")}
+        if "deleted_at" not in file_columns:
+            db.execute("ALTER TABLE user_files ADD COLUMN deleted_at TEXT")
         if "review_mode" not in task_columns:
             db.execute("UPDATE submissions SET status='pending_admin' WHERE status IN ('pending_initial','pending_final')")
         from .file_migration import migrate_files

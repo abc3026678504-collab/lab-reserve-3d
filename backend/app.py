@@ -124,7 +124,8 @@ def tasks(user=Depends(current_user)):
                     and any(r["学号"] == user["id"] for r in task["roster"])):
                 continue
             result.append({"id": task["id"], "title": task["title"],
-                           "requirements": task["requirements"], "published": bool(task["published"])})
+                           "requirements": task["requirements"], "published": bool(task["published"]),
+                           "withdrawn": bool(task["withdrawn"]), "publication_revision": task["publication_revision"]})
     return result
 
 
@@ -218,20 +219,47 @@ def configure_review(task_id: str, body: ReviewConfig, user=Depends(current_user
     return {**current, "review_revision": task["review_revision"] + 1}
 
 
+class PublicationChange(BaseModel):
+    expected_revision: int = Field(ge=0)
+
+
 @app.post("/api/tasks/{task_id}/publish")
-def publish(task_id: str, user=Depends(current_user)):
+def publish(task_id: str, body: PublicationChange | None = None, user=Depends(current_user)):
     require(user, ["admin"])
     with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
         task = task_for(db, task_id, user)
         if not manages(task, user):
             raise HTTPException(403, "仅任务管理员可发布")
+        if body and task["publication_revision"] != body.expected_revision:
+            raise HTTPException(409, "任务发布状态已变化，请刷新")
         validate_reviewers(db, task, task["review_mode"], task["initial_reviewer_id"], task["final_reviewer_id"])
         registered = {r["id"] for r in db.execute("SELECT id FROM users WHERE role='student'")}
         missing = [r["学号"] for r in task["roster"] if r["学号"] not in registered]
         if missing:
             raise HTTPException(422, {"message": "用户账号未创建", "studentIds": missing})
-        db.execute("UPDATE tasks SET published=1 WHERE id=?", (task_id,))
-    return {"published": True}
+        if not task["published"]:
+            db.execute("UPDATE tasks SET published=1,withdrawn=0,publication_revision=publication_revision+1 WHERE id=?", (task_id,))
+            db.execute("INSERT INTO task_publication_history(task_id,actor,action,revision,created) VALUES(?,?,?,?,?)",
+                       (task_id, user["id"], "publish", task["publication_revision"] + 1, now()))
+        current_revision = task["publication_revision"] + int(not task["published"])
+    return {"published": True, "withdrawn": False, "publication_revision": current_revision}
+
+
+@app.post("/api/tasks/{task_id}/withdraw")
+def withdraw(task_id: str, body: PublicationChange, user=Depends(current_user)):
+    require(user, ["admin"])
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        task = task_for(db, task_id, user)
+        if not manages(task, user):
+            raise HTTPException(403, "仅任务管理员可撤回任务")
+        if task["publication_revision"] != body.expected_revision or not task["published"]:
+            raise HTTPException(409, "任务已撤回或发布状态已变化，请刷新")
+        db.execute("UPDATE tasks SET published=0,withdrawn=1,publication_revision=publication_revision+1 WHERE id=?", (task_id,))
+        db.execute("INSERT INTO task_publication_history(task_id,actor,action,revision,created) VALUES(?,?,?,?,?)",
+                   (task_id, user["id"], "withdraw", body.expected_revision + 1, now()))
+    return {"published": False, "withdrawn": True, "publication_revision": body.expected_revision + 1}
 
 
 @app.get("/api/tasks/{task_id}")
@@ -307,7 +335,10 @@ async def submit(task_id: str, document: UploadFile = File(...),
 
 
 def persist_submission(db, task_id, user_id, data, expected_version):
-    mode = db.execute("SELECT review_mode FROM tasks WHERE id=?", (task_id,)).fetchone()["review_mode"]
+    publication = db.execute("SELECT published,review_mode FROM tasks WHERE id=?", (task_id,)).fetchone()
+    if not publication["published"]:
+        raise HTTPException(409, "任务未发布或已撤回，暂不能提交")
+    mode = publication["review_mode"]
     status = "pending_admin" if mode == "admin" else "pending_initial"
     old = db.execute("SELECT * FROM submissions WHERE task_id=? AND student_id=?",
                      (task_id, user_id)).fetchone()
@@ -391,6 +422,8 @@ def review(submission_id: str, body: Review, user=Depends(current_user)):
         db.execute("BEGIN IMMEDIATE")
         item = submission_for(db, submission_id, user)
         task = task_for(db, item["task_id"], user)
+        if not task["published"]:
+            raise HTTPException(409, "任务已撤回，重新发布后可继续审核")
         expected_actor = task["owner"] if body.stage == "admin" else task[body.stage + "_reviewer_id"]
         if (user["id"] != expected_actor or user["id"] == item["student_id"]
                 or (body.stage == "admin") != (task["review_mode"] == "admin")):
@@ -574,6 +607,8 @@ async def ai_check(submission_id: str, body: ReviewAIRequest, user=Depends(curre
         task = task_for(db, item["task_id"], user)
         if not inspects(task, user):
             raise HTTPException(403, "无权审查此任务")
+        if not task["published"]:
+            raise HTTPException(409, "任务已撤回，重新发布后可继续审核")
         document = db.execute("SELECT document FROM versions WHERE submission_id=? AND version=?",
                               (submission_id, item["version"])).fetchone()["document"]
         snapshot = {"task_id": item["task_id"], "student_id": item["student_id"],

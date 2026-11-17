@@ -13,6 +13,8 @@ def inspects(task, user):
 
 
 def review_stage(task, user, status):
+    if not task["published"]:
+        return None
     if task["review_mode"] == "admin":
         return "admin" if manages(task, user) and status == "pending_admin" else None
     for stage in ("initial", "final"):
