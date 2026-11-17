@@ -418,3 +418,125 @@ a {
 }
 .confirm-dialog::backdrop { background: rgb(20 35 30 / 55%); }
 .confirm-dialog [role="alert"] { color: #a34230; }
+/* Preview adaptation of VoltAgent/awesome-design-md, NerdWallet analysis.
+   MIT, Copyright (c) 2026 VoltAgent. See REFERENCE-LICENSE.
+   Keep application markup, routes and event handlers unchanged. */
+:root {
+  color: #152d24;
+  background: #f5f7f5;
+  --forest: #00482f;
+  --spruce: #008254;
+  --mint: #e3faf2;
+  --line: #d8e1da;
+}
+.layout { grid-template-columns: 248px minmax(0, 1fr); }
+aside { background: var(--forest); padding: 32px 24px; border-right: 1px solid #003b27; }
+aside .brand { font-size: 26px; margin-bottom: 40px; letter-spacing: 1px; }
+aside button { border: 1px solid #ffffff1f; background: #ffffff0d; color: #f0fff8; border-radius: 4px; padding: 12px; margin-bottom: 12px; }
+aside button:hover { background: #ffffff20; border-color: #a6d6be; }
+aside .account { color: #c5ddcf; padding-top: 32px; padding-bottom: 12px; }
+aside .subnav { border-color: #8cb6a3; }
+aside .subnav button { color: #c5ddcf; border-color: transparent; }
+aside #logout { background: transparent; }
+main { margin: 0 auto; padding: 32px clamp(24px, 4vw, 64px); min-width: 0; }
+.topline { font-size: 13px; color: #606e66; border-color: var(--line); margin-bottom: 32px; flex-wrap: wrap; gap: 12px; }
+.heading { padding: 24px; background: var(--mint); border-left: 4px solid var(--spruce); border-radius: 0 8px 8px 0; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+.heading h1 { margin-bottom: 12px; }
+.heading p { margin-bottom: 0; }
+h1 { font-size: 30px; letter-spacing: 0; color: #102a20; }
+h2 { font-size: 20px; color: #163b2b; }
+h3 { color: #163b2b; }
+h1, h2, h3 { overflow-wrap: anywhere; }
+.muted, small, .help, .empty { color: #606e66; }
+.card { border-color: var(--line); border-radius: 8px; padding: 24px; min-width: 0; }
+.task { border-top: 3px solid var(--spruce); transition: border-color 160ms ease; }
+.task:hover { border-color: var(--spruce); box-shadow: none; }
+.stats { gap: 16px; margin-bottom: 32px; flex-wrap: wrap; }
+.stat { background: white; border: 1px solid var(--line); border-bottom: 3px solid #b7ecda; border-radius: 4px; padding: 16px 20px; min-width: 104px; color: #606e66; }
+.stat strong { color: var(--forest); font-size: 32px; line-height: 1.3; margin-top: 8px; font-variant-numeric: tabular-nums; }
+button { border-radius: 4px; border-color: #b8cec0; color: #006642; padding: 10px 16px; transition: background-color 160ms ease, border-color 160ms ease; }
+button:hover { background: #effcf8; border-color: #008254; }
+button.primary { background: var(--spruce); border-color: var(--spruce); color: white; }
+button.primary:hover { background: #006642; border-color: #006642; }
+button.danger { color: #a43226; border-color: #dfb9b1; }
+button.danger:hover { background: #fff1ed; border-color: #b84435; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid #008254; outline-offset: 3px; }
+aside button:focus-visible { outline-color: #ddfa88; }
+input, select, textarea { border-color: #b9c9bf; border-radius: 4px; color: #152d24; padding: 12px; }
+input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; padding: 0; accent-color: var(--spruce); flex-shrink: 0; }
+input[type="file"] { min-width: 0; background: #f4fbf7; padding: 16px; }
+input::file-selector-button { font: inherit; color: #006642; border: 1px solid #b9c9bf; background: white; border-radius: 4px; padding: 8px 12px; margin-right: 12px; cursor: pointer; }
+label { margin: 16px 0 8px; }
+.grid > *, .fields > * { min-width: 0; }
+.row { gap: 8px; }
+th { background: #eff8f2; color: #3f6551; font-weight: 600; }
+td, th { border-color: #e3ebe5; padding: 14px 12px; }
+td button { white-space: nowrap; }
+tbody tr:hover { background: #f8fcf9; }
+table { font-size: 14px; font-variant-numeric: tabular-nums; }
+.tag { border-radius: 3px; padding: 4px 10px; background: #e3faf2; color: #006642; }
+.tag.returned, .tag.failed { background: #fff0e9; color: #a34230; }
+.tag.pending_admin, .tag.pending_initial, .tag.pending_final { background: #f7f0de; color: #765b13; }
+.tag.approved { background: #d9f4e5; color: #006642; }
+.note { border-radius: 0 4px 4px 0; color: #66501c; }
+.confirm-dialog { border-radius: 8px; }
+#notice { max-width: min(560px, calc(100vw - 48px)); }
+
+/* Login illustration uses two decorative paper silhouettes behind the copy.
+   Only opacity/transform animate; no extra assets, scripts or network calls. */
+.login .intro { position: relative; isolation: isolate; overflow: hidden; background: var(--forest); padding: 10vh 7vw; }
+.login .intro h1 { color: white; font-size: clamp(36px, 3.1vw, 52px); font-weight: 600; line-height: 1.4; margin-top: 56px; animation: login-copy-in 700ms ease-out both; }
+.login .intro p { color: #c5dfd1; font-size: 16px; line-height: 1.9; max-width: 370px; animation: login-copy-in 850ms ease-out both; }
+.login .intro::before, .login .intro::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: 220px;
+  height: 300px;
+  right: -20px;
+  bottom: -100px;
+  border: 1px solid #b7ecda65;
+  border-radius: 10px;
+  background: repeating-linear-gradient(180deg, transparent 0 29px, #b7ecda22 29px 30px) center / 65% 68% no-repeat, #e3faf208;
+  transform: rotate(-18deg);
+  animation: paper-drift 12s ease-in-out infinite alternate;
+}
+.login .intro::after { width: 180px; height: 248px; right: 120px; bottom: -140px; opacity: .6; animation: paper-drift-back 15s ease-in-out infinite alternate; }
+.login-form { max-width: 420px; padding: 48px 24px; }
+.login-form .brand { font-size: 26px; font-weight: 600; color: #00482f; margin-bottom: 24px; }
+.login-form button { min-height: 46px; }
+.login-form input { min-height: 46px; }
+@keyframes login-copy-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes paper-drift { from { transform: translateY(0) rotate(-18deg); } to { transform: translateY(-28px) rotate(-11deg); } }
+@keyframes paper-drift-back { from { transform: translateY(0) rotate(10deg); } to { transform: translateY(-18px) rotate(16deg); } }
+@media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 850px) {
+  .layout { grid-template-columns: 1fr; }
+  aside { padding: 16px 20px; gap: 12px; }
+  aside .brand { margin: 0; font-size: 22px; }
+  aside button { margin: 0; }
+  aside .account { padding: 0; }
+  aside .subnav { margin: 0; }
+  main { padding: 24px 16px; }
+  .heading { padding: 20px; }
+  button { min-height: 44px; }
+  .login .intro { padding: 32px; }
+  .login .intro h1 { margin: 24px 0 16px; font-size: 32px; }
+  .login .intro p { font-size: 14px; }
+  .login .intro::before, .login .intro::after { opacity: .25; }
+}
+@media (max-width: 600px) {
+  .card { padding: 16px; }
+  .heading { padding: 16px; }
+  h1 { font-size: 24px; }
+  .stat { padding: 12px 16px; }
+  .stat strong { font-size: 28px; }
+  .login-form { width: 100%; padding: 32px 24px; }
+  .login .intro { padding: 24px; }
+  .login .intro h1 { font-size: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login .intro h1, .login .intro p, .login .intro::before, .login .intro::after { animation: none; }
+  button, .task { transition: none; }
+}
