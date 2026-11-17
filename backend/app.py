@@ -101,6 +101,7 @@ class Login(BaseModel):
 @app.post("/api/login")
 def login(body: Login):
     with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT * FROM users WHERE id=?", (body.username,)).fetchone()
         if row is None or not hmac.compare_digest(
                 row["password"], password_hash(body.password, row["password"].split(":")[0])):

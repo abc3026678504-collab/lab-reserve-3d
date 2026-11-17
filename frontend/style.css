@@ -408,3 +408,13 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+.confirm-dialog {
+  width: min(520px, calc(100% - 32px));
+  border: 1px solid #dbb8af;
+  border-radius: 12px;
+  padding: 28px;
+  color: #253c37;
+}
+.confirm-dialog::backdrop { background: rgb(20 35 30 / 55%); }
+.confirm-dialog [role="alert"] { color: #a34230; }

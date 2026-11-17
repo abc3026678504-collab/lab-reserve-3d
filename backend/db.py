@@ -89,6 +89,8 @@ def initialize():
         for name in ("display_name", "group_name"):
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+        if "account_revision" not in columns:
+            db.execute("ALTER TABLE users ADD COLUMN account_revision INTEGER NOT NULL DEFAULT 0")
         task_columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}
         for name, definition in (("review_mode", "TEXT NOT NULL DEFAULT 'admin'"),
                                  ("initial_reviewer_id", "TEXT REFERENCES users(id)"),

@@ -941,13 +941,15 @@ async function renderUserDirectory() {
     document.querySelector("#user-count").textContent =
       "共 " + filtered.length + " 位用户";
     document.querySelector("#user-list").innerHTML = table(
-      ["用户编号", "姓名", "班级/小组"],
+      ["用户编号", "姓名", "班级/小组", "操作"],
       filtered.map((user) => [
         esc(user.id),
         esc(user.display_name || "未填写"),
         esc(user.group_name || "未填写"),
+        '<button data-manage-user="' + esc(user.id) + '">修改 / 删除用户</button>',
       ]),
     );
+    for (const user of filtered) bind('[data-manage-user="' + user.id + '"]', () => navigate('/users/' + encodeURIComponent(user.id)));
   }
   document.querySelector("#user-group").addEventListener("change", render);
   document.querySelector("#user-search").addEventListener("input", render);
