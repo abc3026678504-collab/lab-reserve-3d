@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="308" viewBox="0 0 240 308" fill="none">
+  <defs>
+    <linearGradient id="wood" x1="16" y1="18" x2="224" y2="304" gradientUnits="userSpaceOnUse"><stop stop-color="#F5DA9C"/><stop offset="1" stop-color="#D9AE65"/></linearGradient>
+    <linearGradient id="metal" x1="120" y1="5" x2="120" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#EEF0EA"/><stop offset=".55" stop-color="#BAC4BC"/><stop offset="1" stop-color="#E3E8E0"/></linearGradient>
+  </defs>
+  <rect x="6" y="19" width="228" height="287" rx="15" fill="#AC8148"/>
+  <rect x="6" y="15" width="228" height="287" rx="15" fill="url(#wood)" stroke="#F8E4B5"/>
+  <g stroke="#AD8446" stroke-opacity=".2" stroke-linecap="round">
+    <path d="M15 45C26 95 10 156 18 202S14 264 19 282M224 33C212 89 230 154 219 212S225 268 219 289"/>
+    <path d="M33 292C84 287 156 298 207 291M25 26C72 33 163 22 211 28"/>
+  </g>
+  <rect x="25" y="39" width="192" height="248" rx="3" fill="#B79053" opacity=".25"/>
+  <rect x="22" y="33" width="192" height="249" rx="3" fill="#E9EAE3" transform="rotate(1 118 157)"/>
+  <path d="M24 32H188L212 56V279H24V32Z" fill="#FFFEFA"/>
+  <path d="M188 32V56H212" fill="#E7EAE3"/>
+  <path d="M43 78H107" stroke="#496A5A" stroke-width="6" stroke-linecap="round"/>
+  <path d="M43 94H143" stroke="#C7CEC7" stroke-width="3" stroke-linecap="round"/>
+  <g stroke="#CED6CE" stroke-width="2">
+    <rect x="42" y="117" width="152" height="108" rx="2"/>
+    <path d="M42 144H194M42 171H194M42 198H194M91 117V225"/>
+  </g>
+  <g stroke="#A8B9AC" stroke-width="3" stroke-linecap="round"><path d="M53 131H77M103 131H171M103 158H160M103 185H178M103 212H151M43 245H113"/></g>
+  <path d="M159 250L169 259L189 237" stroke="#4E856A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="79" y="18" width="82" height="28" rx="7" fill="#42594B" opacity=".15"/>
+  <path d="M99 16V12C99 4 141 4 141 12V16" stroke="#C4CEC5" stroke-width="6"/>
+  <rect x="78" y="14" width="84" height="28" rx="7" fill="url(#metal)" stroke="#879A8C"/>
+  <path d="M88 34H152" stroke="#8EA092" stroke-width="3" stroke-linecap="round"/>
+</svg>

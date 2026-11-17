@@ -1,5 +1,39 @@
 "use strict";
 
+async function renderAdminAccounts() {
+  const accounts = await api('/admin-accounts');
+  shell('<div class="heading"><div><h1>管理员账号</h1><p class="muted">由现有管理员创建账号，分别负责材料收集与审批。</p></div>' +
+    '<button id="back-users">返回用户列表</button></div>' +
+    '<section class="card"><h2>现有管理员</h2>' + table(['账号', '姓名', '部门/小组'], accounts.map(account => [
+      esc(account.id), esc(account.display_name || '未填写'), esc(account.group_name || '未填写')])) + '</section>' +
+    '<form id="admin-create-form" class="card"><h2>新增管理员</h2>' +
+    '<p class="help">新管理员可以创建任务、管理用户及新增管理员。任务按创建者或指派关系授权，班级/小组仅用于标记归属。</p>' +
+    '<div class="fields"><div><label for="admin-username">登录账号</label>' +
+    '<input id="admin-username" required maxlength="64" autocomplete="off" aria-describedby="admin-username-help">' +
+    '<p id="admin-username-help" class="help">使用1–64位字母、数字、下划线、短横线或点，不能与已有账号重复。</p></div>' +
+    '<div><label for="admin-name">管理员姓名</label><input id="admin-name" required maxlength="64" autocomplete="off"></div>' +
+    '<div><label for="admin-group">部门/小组（选填）</label><input id="admin-group" maxlength="64" autocomplete="off"></div></div>' +
+    '<div class="fields"><div><label for="admin-password">初始密码</label><input id="admin-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></div>' +
+    '<div><label for="admin-password-confirm">确认密码</label><input id="admin-password-confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></div></div>' +
+    '<p class="help">密码长度为8–128个字符。创建后使用新账号从登录页进入管理端。</p><button class="primary">创建管理员</button></form>');
+  bind('#back-users', userDirectory);
+  bind('#admin-create-form', async () => {
+    const password = document.querySelector('#admin-password');
+    const confirmation = document.querySelector('#admin-password-confirm');
+    if (password.value !== confirmation.value) throw new Error('两次密码不一致');
+    const created = await api('/admin-accounts', {method: 'POST', json: {
+      username: document.querySelector('#admin-username').value,
+      display_name: document.querySelector('#admin-name').value,
+      group_name: document.querySelector('#admin-group').value,
+      password: password.value,
+    }});
+    password.value = '';
+    confirmation.value = '';
+    await navigate('/administrators');
+    notice('管理员账号 ' + created.id + ' 已创建，可使用设置的密码登录。');
+  });
+}
+
 async function renderAccountEditor(identity) {
   const query = '?identity=' + encodeURIComponent(identity);
   const base = '/user-account' + query;

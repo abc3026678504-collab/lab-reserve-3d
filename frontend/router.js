@@ -40,6 +40,7 @@ async function navigate(path, {replace = false, history = true} = {}) {
     else if (path === '/tasks/new') await newCollection();
     else if (path === '/tasks/deleted') await renderDeletedTasks();
     else if (path === '/users') await renderUserDirectory();
+    else if (path === '/administrators') await renderAdminAccounts();
     else if (/^\/users\/[^/]+$/.test(path)) await renderAccountEditor(decodeURIComponent(path.slice('/users/'.length)));
     else if (path === '/recycle-bin') await renderRecycleBin();
     else if (task) {

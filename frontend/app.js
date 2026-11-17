@@ -914,7 +914,7 @@ async function renderUserDirectory() {
     ...new Set(users.map((user) => user.group_name).filter(Boolean)),
   ].sort();
   shell(
-    '<div class="heading"><div><h1>用户与班级/小组</h1><p class="muted">按注册信息查找用户，核对任务名单。</p></div></div><section class="card"><div class="fields"><div><label for="user-group">班级/小组</label><select id="user-group"><option value="">全部班级/小组</option><option value="__unassigned">未填写</option>' +
+    '<div class="heading"><div><h1>用户与班级/小组</h1><p class="muted">按注册信息查找用户，核对任务名单。</p></div><button id="admin-accounts">管理员账号</button></div><section class="card"><div class="fields"><div><label for="user-group">班级/小组</label><select id="user-group"><option value="">全部班级/小组</option><option value="__unassigned">未填写</option>' +
       groups
         .map(
           (group) =>
@@ -924,6 +924,7 @@ async function renderUserDirectory() {
       '</select></div><div><label for="user-search">搜索用户</label><input id="user-search" placeholder="姓名或用户编号"></div></div><p id="user-count" class="help"></p><div id="user-list"></div><button id="download-users" class="actions">导出当前分组名单</button></section>',
   );
   let filtered = users;
+  bind('#admin-accounts', () => navigate('/administrators'));
   function render() {
     const group = document.querySelector("#user-group").value;
     const search = document

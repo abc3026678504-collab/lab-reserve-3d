@@ -67,3 +67,52 @@ test('password mismatch blocks request; success clears both fields', async () =>
   assert.equal(p.fields['#account-password'].value, '');
   assert.equal(p.fields['#account-password-confirm'].value, '');
 });
+
+async function adminPage(failure = false) {
+  const handlers = {}, calls = [], fields = {};
+  let route = '', message = '';
+  const context = vm.createContext({
+    api: async (url, options) => {
+      if (!options) return [{id: 'admin', display_name: '测试管理员', group_name: ''}];
+      calls.push({url, ...options});
+      if (failure) throw new Error('用户名已被占用');
+      return {id: options.json.username};
+    },
+    esc: value => value, shell: () => {}, table: () => '',
+    bind: (selector, fn) => { handlers[selector] = fn; },
+    document: {querySelector: selector => (fields[selector] ||= {value: ''})},
+    navigate: async path => { route = path; }, notice: text => { message = text; },
+    userDirectory: async () => {},
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../frontend/accounts.js'), 'utf8'), context);
+  await context.renderAdminAccounts();
+  for (const [field, value] of Object.entries({username: 'second-admin', name: '测试姓名', group: '', password: 'TestOnlyPassword!', 'password-confirm': 'TestOnlyPassword!'})) {
+    fields['#admin-' + field] = {value};
+  }
+  return {handlers, fields, calls, route: () => route, message: () => message};
+}
+
+test('administrator password confirmation blocks mismatched request', async () => {
+  const p = await adminPage();
+  p.fields['#admin-password-confirm'].value = 'different';
+  await assert.rejects(p.handlers['#admin-create-form'](), /两次密码不一致/);
+  assert.equal(p.calls.length, 0);
+});
+test('administrator success clears passwords and refreshes list without changing login', async () => {
+  const p = await adminPage();
+  await p.handlers['#admin-create-form']();
+  assert.equal(p.calls[0].url, '/admin-accounts');
+  assert.equal(p.calls[0].method, 'POST');
+  assert.equal(p.calls[0].json.username, 'second-admin');
+  assert.equal(p.fields['#admin-password'].value, '');
+  assert.equal(p.fields['#admin-password-confirm'].value, '');
+  assert.equal(p.route(), '/administrators');
+  assert.match(p.message(), /second-admin/);
+  assert.doesNotMatch(p.message(), /TestOnlyPassword/);
+});
+test('duplicate administrator keeps form available for correction', async () => {
+  const p = await adminPage(true);
+  await assert.rejects(p.handlers['#admin-create-form'](), /已被占用/);
+  assert.equal(p.route(), '');
+  assert.equal(p.fields['#admin-username'].value, 'second-admin');
+});

@@ -1,4 +1,4 @@
-"""账号注册与用户目录。
+"""账号注册、用户目录与管理员创建。
 
 注册只产生 student，角色不取自请求体；用户目录只给管理员，且只返回公开字段。
 app 在静态挂载前 include_router，这里对 app 的依赖一律在端点内部导入，避免循环。
@@ -110,6 +110,44 @@ def users(group_name: str | None = Query(None), search: str | None = Query(None)
     require(user, ["admin"])
     with connection() as db:
         return _query_users(db, group_name, search)
+
+
+class AdministratorCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = ""
+    display_name: str = ""
+    password: str = ""
+    group_name: str = ""
+
+
+@router.get("/api/admin-accounts")
+def administrators(user=Depends(_current_user)):
+    from .app import require
+    require(user, ["admin"])
+    with connection() as db:
+        return [dict(row) for row in db.execute(
+            "SELECT id,display_name,group_name FROM users WHERE role='admin' ORDER BY id"
+        ).fetchall()]
+
+
+@router.post("/api/admin-accounts", status_code=201)
+def create_administrator(body: AdministratorCreate, user=Depends(_current_user)):
+    from .app import password_hash, require
+    require(user, ["admin"])
+    username = _username(body.username)
+    display_name = _text(body.display_name, "管理员姓名")
+    group_name = body.group_name.strip()
+    if group_name:
+        group_name = _text(group_name, "部门或小组")
+    password = _password(body.password)
+    with connection() as db:
+        try:
+            db.execute("INSERT INTO users (id,role,password,display_name,group_name) "
+                       "VALUES (?, 'admin', ?, ?, ?)",
+                       (username, password_hash(password), display_name, group_name))
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "用户名已被占用，请换一个新账号") from exc
+    return {"id": username, "display_name": display_name, "group_name": group_name}
 
 
 @router.get("/api/users/export")
