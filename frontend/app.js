@@ -933,6 +933,9 @@ function showAiResult(result) {
       esc(result.binding.draftRevision) + ' 版 · 文件指纹 ' +
       esc(result.binding.documentSha256.slice(0, 12)) + '</p>' : '') +
     "</div>" +
+    (result.pairings?.length ? '<p class="help">本次成品识别：' + result.pairings.map(pair =>
+      esc(pair.fileName) + ' → ' + esc(pair.templateName || '按管理员要求检查') +
+      (pair.method === 'manual' ? '（手动指定）' : '（自动识别）')).join('；') + '</p>' : '') +
     (result.issues?.length
       ? table(
           ["检查项", "检查依据", "处理提示"],

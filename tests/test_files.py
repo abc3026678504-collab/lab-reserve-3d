@@ -242,13 +242,13 @@ def test_legacy_migration_preserves_deleted_files_and_identity_alias(setup):
         assert connection.execute('SELECT deleted FROM task_files WHERE id=?',(reference['id'],)).fetchone()[0]==1
 
 
-def test_public_roster_is_blocked_before_model(monkeypatch):
+def test_public_roster_without_person_is_blocked_before_model(monkeypatch):
     async def forbidden(*args): raise AssertionError('must not send public roster')
     monkeypatch.setattr(ai,'_model_json',forbidden)
     source={'id':'public','role':'instruction','name':'误标汇总.xlsx','document':sheet([['学号','姓名'],['001','本人'],['002','私密他人']])}
     result=asyncio.run(bundle_ai.check_bundle({'requirements':'核对分数'},{'id':'001','display_name':'虚构用户'},{'scopeId':'scope'},[{'id':'u','template_id':None,'name':'材料.docx','document':word()}],[source]))
     assert not result['available'] and not result['passed']
-    assert result['status']=='needs_attention' and '汇总数据' in result['summary']
+    assert result['status']=='needs_attention' and '未找到姓名' in result['summary']
 
 
 def test_unreadable_is_not_a_data_rejection(monkeypatch):

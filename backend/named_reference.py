@@ -92,6 +92,30 @@ def personal_reference(data, filename, name):
     return matches[0]
 
 
+def is_tabular_roster(data, filename):
+    """Recognize roster headers, not a horizontal personal form used as an example."""
+    for _, cells, _, _ in workbook_tables(data, filename):
+        for (row, col), value in cells.items():
+            if normalized_name(value) != '姓名':
+                continue
+            labels = {normalized_name(v) for (r, c), v in cells.items() if r == row and c != col}
+            if labels & {'学号', '用户编号', '编号', '分数', '成绩', '得分', '基本分', '学业分', '综合测评分', '班级', '班级/小组'}:
+                return True
+    return False
+
+
+def is_personal_example(data, filename):
+    """Horizontal name/value forms are examples, not column-oriented rosters."""
+    labels = {'姓名', '学号', '用户编号', '编号', '成绩', '分数', '性别', '班级', '专业', '学院', '籍贯', '基本分'}
+    for _, cells, _, _ in workbook_tables(data, filename):
+        for (row, col), value in cells.items():
+            if normalized_name(value) == '姓名':
+                right = normalized_name(cells.get((row, col + 1), ''))
+                if right and right not in labels and len(right) <= 64 and not right.isnumeric():
+                    return True
+    return False
+
+
 def material_name(files, inspected):
     names = set()
     for row in files:

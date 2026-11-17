@@ -263,7 +263,7 @@ def bundle_snapshot(db, task, user):
     account = db.execute("SELECT display_name FROM users WHERE id=?", (user["id"],)).fetchone()
     own = [dict(r) for r in db.execute("SELECT * FROM user_files WHERE task_id=? AND user_id=? AND deleted=0 ORDER BY id", (task["id"], user["id"]))]
     sources = [dict(r) for r in db.execute("SELECT * FROM task_files WHERE task_id=? AND deleted=0 ORDER BY id", (task["id"],))]
-    binding = {"checkPolicy": 4, "registeredName": account[0] if account else "", "taskId": task["id"], "taskTitle": task["title"], "userId": user["id"],
+    binding = {"checkPolicy": 5, "registeredName": account[0] if account else "", "taskId": task["id"], "taskTitle": task["title"], "userId": user["id"],
                "draftRevision": revision(db, task["id"], user["id"]), "filesRevision": task["files_revision"],
                "requirementsSha256": digest(task["requirements"]), "published": task["published"],
                "reviewConfig": [task[k] for k in ("review_mode", "initial_reviewer_id", "final_reviewer_id", "review_revision")],
@@ -381,7 +381,7 @@ def submitted_snapshot(db, item, task, extra):
     if not files:
         raise HTTPException(422, "该版本不是多文件材料包")
     sources = [dict(r) for r in db.execute("SELECT * FROM task_files WHERE task_id=? AND deleted=0 ORDER BY id", (task["id"],))]
-    binding = {"checkPolicy": 4, "registeredName": account[0] if account else "", "taskId": task["id"], "userId": item["student_id"], "submissionId": item["id"], "version": item["version"],
+    binding = {"checkPolicy": 5, "registeredName": account[0] if account else "", "taskId": task["id"], "userId": item["student_id"], "submissionId": item["id"], "version": item["version"],
                "status": item["status"], "files": [metadata(r) for r in files], "sources": [metadata(r) for r in sources],
                "filesRevision": task["files_revision"], "reviewRevision": task["review_revision"],
                "requirements": digest(task["requirements"]), "extra": digest(extra)}

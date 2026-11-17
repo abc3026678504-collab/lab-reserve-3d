@@ -1,6 +1,6 @@
 "use strict";
 const officeAccept = ".doc,.docx,.ppt,.pptx,.xls,.xlsx";
-const fileRoles = {template: "待填写模板（需要提交）", reference: "汇总数据（仅管理端可见）", instruction: "公共说明附件"};
+const fileRoles = {template: "待填写模板（提交填写后的成品）", reference: "汇总数据（仅供核对，无需提交）", instruction: "公共说明 / 参考（无需提交）"};
 const fileSize = bytes => (bytes / 1024 / 1024).toFixed(2) + " MB";
 const roleOptions = selected => Object.entries(fileRoles).map(([value, label]) =>
   '<option value="' + value + '" ' + (selected === value ? "selected" : "") + '>' + label + '</option>').join("");
@@ -41,7 +41,7 @@ async function newCollection() {
   shell('<div class="heading"><div><h1>新建收集任务</h1><p class="muted">上传模板、汇总数据或说明附件，再选择接收用户。无需修改原始模板。</p></div></div>' +
     '<form id="collection-create" class="card"><label for="collection-title">任务名称</label><input id="collection-title" required maxlength="200">' +
     '<label for="collection-requirements">填写要求</label><textarea id="collection-requirements" maxlength="10000" placeholder="说明每份材料如何填写、核对哪些信息"></textarea>' +
-    '<h2>发布文件</h2><p>所有格式共用一个上传入口。模板、汇总数据和公共说明按用途区分，不按文件格式区分。</p><div id="collection-picker"></div>' +
+    '<h2>发布文件</h2><p>只有“待填写模板”要求交成品；公共说明和汇总数据只供参考，用户不用重复上传。所有格式共用一个入口。</p><div id="collection-picker"></div>' +
     '<h2>接收用户</h2><label for="recipient-group">按班级/小组筛选</label><select id="recipient-group"><option value="">全部用户</option>' +
     groups.map(group => '<option value="' + esc(group) + '">' + esc(group) + '</option>').join("") +
     '</select><div class="row actions"><button type="button" id="select-recipients">选择当前显示用户</button><button type="button" id="clear-recipients">清空选择</button></div>' +
@@ -83,7 +83,7 @@ async function renderManagerFiles(base) {
   section.className = "card";
   document.querySelector("#review-settings").before(section);
   const admin = state.task.can_manage;
-  section.innerHTML = '<h2>发布文件</h2><p class="help">删除后用户不能继续下载该文件，可在这里恢复。已提交的材料版本不会被删除。</p>' +
+  section.innerHTML = '<h2>发布文件</h2><p class="help">只有待填写模板需要提交成品，公共说明和汇总数据无需提交。删除后用户不能继续下载该文件，可在这里恢复；历史提交保留。</p>' +
     table(["文件", "用途", "状态", "操作"], data.files.map(file => [esc(file.name),
       admin ? '<select aria-label="' + esc(file.name + '的用途') + '" data-file-role="' + file.id + '">' + roleOptions(file.role) + '</select>' : esc(fileRoles[file.role]),
       file.deleted ? "已删除" : "已发布文件", '<div class="row">' + (!file.deleted ? '<button type="button" data-task-download="' + file.id + '">下载</button>' : '') +
@@ -116,7 +116,7 @@ async function filesUserTask(item) {
   shell(taskHeading() + '<div class="grid"><div><section class="card"><h2>管理员发布的文件</h2><div id="public-files"></div></section>' +
     '<section class="card"><h2>我的材料</h2>' + (item ? tag(item.status) : '<p>尚未提交</p>') +
     '<p>账号登记姓名：<strong>' + esc(own.registered_name || '未填写，请使用已登记真实姓名的账号') + '</strong></p>' +
-    '<p class="help">一个入口上传多份Word、PPT或Excel。AI核对前，材料姓名须与账号登记姓名一致，再按姓名匹配汇总表。登录编号不等同于姓名或学号。检查前请明确每份材料对应哪个模板，避免比错文件。</p>' +
+    '<p class="help">只上传你完成的材料，公共说明和汇总数据不用重复上传。AI会自动识别成品对应的模板；不确定时才请你确认。材料姓名须与账号登记姓名一致，再按姓名核对总表。</p>' +
     '<form id="upload-many"><div id="user-file-picker"></div><button class="actions" ' + (locked ? "disabled" : "") + '>上传并保存文件</button></form>' +
     '<div id="my-file-list"></div><div class="row actions"><button id="submit-many" ' + (locked ? "disabled" : "") + '>直接提交管理员</button><button id="check-many" class="primary" ' + (locked ? "disabled" : "") + '>AI 检查并提交</button></div>' +
     '<p class="help">删除当前草稿文件可恢复；已提交的每个版本保持不变。旧版.doc/.ppt及无法完整解析的图片或排版内容可上传保存，AI不能可靠核验时将保留人工审核。</p><div id="ai-submit-result"></div></section></div>' +
@@ -126,10 +126,9 @@ async function filesUserTask(item) {
   const publicList = document.querySelector("#public-files");
   publicList.innerHTML = table(["文件", "用途", "操作"], published.files.map(file => [esc(file.name), esc(fileRoles[file.role]), '<button data-public-file="' + file.id + '">下载</button>']));
   publicList.querySelectorAll("[data-public-file]").forEach(button => button.onclick = () => download('/task-files/' + button.dataset.publicFile + '/download', published.files.find(f => f.id === button.dataset.publicFile).name).catch(e => notice(e.message, true)));
-  document.querySelector("#my-file-list").innerHTML = table(["文件", "对应模板", "状态", "操作"], own.files.map(file => [esc(file.name) + '<small> · ' + fileSize(file.size) + '</small>',
-    '<select aria-label="' + esc(file.name + '对应的模板') + '" data-link-file="' + file.id + '" ' + (locked || file.deleted ? "disabled" : "") + '><option value="">补充材料 / 尚未对应模板</option>' +
-    (!templates.some(t => t.id === file.template_id) && file.template_id ? '<option selected value="' + file.template_id + '">原模板已删除，请重新选择</option>' : '') +
-    templates.map(t => '<option value="' + t.id + '" ' + (file.template_id === t.id ? 'selected' : '') + '>' + esc(t.name) + '</option>').join("") + '</select>',
+  document.querySelector("#my-file-list").innerHTML = table(["文件", "成品识别", "状态", "操作"], own.files.map(file => [esc(file.name) + '<small> · ' + fileSize(file.size) + '</small>',
+    (!templates.length ? '按管理员要求检查（无必交模板）' : '<details><summary>' + (templates.some(t => t.id === file.template_id) ? '已手动指定模板' : '自动识别（可手动指定模板）') + '</summary><select aria-label="' + esc(file.name + '对应的模板') + '" data-link-file="' + file.id + '" ' + (locked || file.deleted ? "disabled" : "") + '><option value="">自动识别，无需选择</option>' +
+    templates.map(t => '<option value="' + t.id + '" ' + (file.template_id === t.id ? 'selected' : '') + '>' + esc(t.name) + '</option>').join("") + '</select></details>'),
     file.deleted ? "已删除" : "已保存", '<div class="row">' + (!file.deleted ? '<button data-own-download="' + file.id + '">下载</button>' : '') +
     '<button data-own-change="' + file.id + '" data-action="' + (file.deleted ? "restore" : "delete") + '" ' + (locked ? "disabled" : "") + '>' + (file.deleted ? "恢复" : "删除") + '</button></div>']));
   document.querySelectorAll("[data-own-download]").forEach(button => button.onclick = () => download('/user-files/' + button.dataset.ownDownload + '/download', own.files.find(f => f.id === button.dataset.ownDownload).name).catch(e => notice(e.message, true)));
