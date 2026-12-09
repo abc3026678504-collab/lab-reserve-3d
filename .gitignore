@@ -1,0 +1,27 @@
+# Dependencies and generated output
+node_modules/
+dist/
+target/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+application-local.yml
+application-local.yaml
+application-local.properties
+
+# Logs and temporary files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+playwright-report/
+test-results/
+
+# Do not ignore package lock files or docs/previews.
