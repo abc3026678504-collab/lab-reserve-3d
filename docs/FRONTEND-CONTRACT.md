@@ -93,3 +93,17 @@ interface RepairTicket {
 - 使用统一的演示日期或明确的模拟时钟，避免不同页面展示相互矛盾的“今天”。不要依赖文档创建日长期充当今天。
 - 看板数字应能对应模拟数据，统计口径说明清楚；不能随机生成每次刷新变化的数字。
 - 如需扩展类型以支持设计，可添加可选字段并更新本文件；不自行扩展产品业务范围。
+
+## 视觉阶段已登记的可选扩展字段
+
+以下字段已作为可选属性加入 `frontend/src/types/domain.ts`，仅用于界面呈现，不代表正式后端必须字段：
+
+- `Laboratory`：`openHours?`、`managerName?`
+- `Device`：`modelKind?`（决定 3D 几何模型外观）、`locationLabel?`、`statusNote?`、`stored?`（已收纳设备在台账中显示停用）
+- `DeviceAvailability.slots[]`：`note?`（不可用/占用原因说明）
+- `Reservation`：`applicantId?`、`createdAt?`、`reviewNote?`
+- `RepairTicket`：`reporterId?`、`severity?`（`'LOW' | 'MEDIUM' | 'HIGH'`）、`title?`、`updatedAt?`、`timeline?`、`affectedReservationIds?`
+
+## 空间布置
+
+`LabLayoutItem.id` 标识同一家具，默认布局按房间和序号生成稳定标识。设备沿用台账 ID。每间实验室独立保存发布版本与编辑草稿，包含家具、设备和已收纳设备 ID。学生端和工作台只读取发布版本。当前适配层使用同源浏览器存储，后续接后端时应将发布版本和台账变更一并写入，并在服务端校验权限、版本及预约和报修约束。

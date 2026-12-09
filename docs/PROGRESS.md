@@ -9,9 +9,9 @@
 
 ## 阶段 A：前端美术与视觉实现
 
-- 状态：待开始。
+- 状态：已完成，待用户视觉评审。
 - 范围：`docs/handoffs/ANTIGRAVITY-DESIGN.md`。
-- 交付：Vue 前端、主要页面、轻量 3D、集中模拟数据、截图与运行说明。
+- 交付：Vue 3 + TypeScript + Vite 5 前端、主要页面、轻量 Three.js 3D 场景与 SVG 平面降级视图、集中模拟数据与服务适配层、截图与运行说明。
 - 不包含：正式预约/审批/权限逻辑、数据库、后端。
 - 完成后由用户评审视觉，再进入后续业务开发。
 
@@ -43,3 +43,92 @@
 ### 已知问题与下一步
 
 不要将计划写成已完成，不要把模拟提交称为真实业务通过。
+
+---
+
+## 2026-12-09：阶段 A 交接记录（前端美术与视觉实现）
+
+### 日期与执行者
+
+- 日期：2026-12-09
+- 执行者：反重力（Antigravity）
+
+### 完成内容与改动范围
+
+- 新建 `docs/DESIGN-NOTES.md`：记录视觉方向（「浅色科研工作台」）、色板、排版、3D 场景与状态映射方案。
+- 更新 `docs/FRONTEND-CONTRACT.md`：补充登记视觉阶段加入的可选扩展字段。
+- 新建完整前端项目 `frontend/`（Vue 3 + TypeScript + Vite 5 + Vue Router 4 + Three.js + `@lucide/vue`）：
+  - 统一设计变量与基础样式：`frontend/src/styles/{tokens,base,components}.css`
+  - 领域与视图类型：`frontend/src/types/{domain,view}.ts`
+  - 集中模拟数据与统一演示时钟：`frontend/src/mocks/{clock,laboratories,devices,layouts,reservations,repairs}.ts`
+  - 服务适配层（Promise 异步返回，深拷贝防污染）：`frontend/src/services/{mockTransport,labService,reservationService,repairService,dashboardService,index}.ts`
+  - 语义状态码映射：`frontend/src/constants/status.ts`
+  - 应用壳与通用组件：`frontend/src/layouts/*`、`frontend/src/components/common/*`
+  - 3D 实验室场景与降级平面图：`frontend/src/components/lab/scene/labSceneBuilder.ts`、`LabScene3D.vue`、`LabPlanFallback.vue`、`DeviceDetailPanel.vue`、`ReservationModal.vue`
+  - 页面视图：`DemoEntryView.vue`（`/`）、`LabSpaceView.vue`（`/lab`）、`MyReservationsView.vue`（`/my/reservations`）、`RepairView.vue`（`/my/repairs`）、`AdminDashboardView.vue`（`/admin`）、`AdminDevicesView.vue`（`/admin/devices`）、`AdminReservationsView.vue`（`/admin/reservations`）、`AdminRepairsView.vue`（`/admin/repairs`）
+- 新增页面预览截图：`docs/previews/01-demo-entry.png` ～ `08-admin-repairs.png`。
+- 更新 `README.md` 与 `docs/PROGRESS.md`。
+- 未触碰 `backend/**`，未修改根目录 `.gitignore`。
+
+### 启动方式与实际使用版本
+
+- Node.js：`v26.13.0`；npm：`11.20.0`（Windows PowerShell 禁止脚本执行策略时使用 `npm.cmd`）。
+- 依赖锁文件：`frontend/package-lock.json`（已生成）。
+- 本地启动：在 `frontend/` 下运行 `npm install` 后执行 `npm run dev`，默认端口 `5173`（`http://localhost:5173/`）。
+
+### 验证命令及结果
+
+- `npm.cmd run build`（即 `vue-tsc -b && vite build`）：**通过**（退出码 0，0 类型错误，耗时 2.51s，Three.js 已拆分为独立 chunk `three-*.js`）。
+- 后端联调与业务规则测试：**未验证**（阶段 A 不开发后端与真实业务逻辑）。
+
+### 浏览器查看与截图位置
+
+- 在真实桌面浏览器（`http://localhost:5173`）完成交互检查：
+  - 检查了 `/`、`/lab`（3D 与平面切换、切换设备、切换 A201/B302、维护中设备禁用预约）、预约弹窗（选时段、填用途、演示提交反馈）、`/my/reservations`（状态筛选与演示操作）、`/my/repairs`、`/admin`、`/admin/devices`、`/admin/reservations`、`/admin/repairs`。
+  - 确认全程 **0 控制台错误 / 0 页面异常**。
+  - 检查了 `1440×900` 与 `1366×768` 两个桌面视口：**无横向溢出、无主要按钮遮挡**。
+  - 检查中发现 `<select>` 存在双重下拉箭头问题，已在 `components.css` 与 `LabSpaceView.vue` 中修复，并重新构建与复查截图确认解决。
+- 截图保存于 `docs/previews/`：
+  - `01-demo-entry.png`（演示入口 1440×900）
+  - `02-lab-space-3d-1440.png`（学生实验室 3D 空间 1440×900）
+  - `03-lab-space-plan-1440.png`（二维平面降级视图 1440×900）
+  - `04-lab-space-3d-1366.png`（学生实验室 3D 空间 1366×768）
+  - `05-my-reservations.png`（我的预约 1440×900）
+  - `06-my-repairs.png`（设备报修与进度 1440×900）
+  - `07-admin-dashboard.png`（管理员工作台 1440×900）
+  - `08-admin-repairs.png`（报修工单管理 1440×900）
+
+### 模拟数据及未实现能力
+
+- 所有实验室（A201、B302 共 17 台设备）、预约记录（28 条）、报修工单（7 条）和演示用户均为虚构数据，集中存放于 `frontend/src/mocks/`，演示时钟固定为 `2026-12-10 10:20 (Asia/Shanghai)`。
+- 工作台指标（今日占用率、待审批数、待处理报修、使用中设备）由 `dashboardService.ts` 根据模拟数据实时计算，无随机数字。
+- **未实现能力**：真实登录与鉴权、角色权限控制、预约冲突校验与状态机流转、审批/取消/签到持久化、报修图片真实上传、维修确认与受影响预约的联动处置、定时过期任务、后端接口与数据库。所有提交按钮仅弹出明确标注的“演示提交，尚未连接后端”提示。
+
+### 已知问题与下一步
+
+- 视觉阶段无阻塞问题；`frontend/package.json` 使用 `@lucide/vue`（替代已弃用的 `lucide-vue-next`）。
+- 建议下一步：待用户完成阶段 A 视觉评审后，进入阶段 B（后端设计与接口实现）；接入真实接口时仅需替换 `frontend/src/services/*.ts` 中的模拟实现，并补充真实登录态与错误处理，无需重写页面布局与 3D 场景。
+
+## 2026-12-09 前端视觉优化
+
+按用户提供的 [apple-design](https://github.com/emilkowalski/skills/tree/main/skills/apple-design) 调整入口、实验室空间、预约面板和管理端层级。入口预览图取自项目的 A201 模型。场景控件使用磨砂背景、边缘折射和随指针移动的高光。减少透明度或增强对比度时使用实色，减少动态效果时关闭跟随高光。
+
+前端启动方式沿用 README。数据仍由原有演示服务提供。已通过 npm run build（含类型检查）。在 Chromium 检查角色入口、设备切换、3D 与平面切换、预约弹窗开关、管理端审批导航及减少透明度回退。截图见 docs/previews/glass-entry.png、glass-lab.png、glass-reserve.png、glass-admin.png。
+
+## 2026-12-09 彩色卡片玻璃材质
+
+Vue 界面使用 rdev/liquid-glass-react 的标准位移贴图，并适配其 RGB 分色折射。上游版本 ac48eab18d1f7f444ae30002d240cae29c863a21。贴图与上游许可证保存在 frontend/public/third-party/liquid-glass。应用范围包括入口模型卡、设备详情与时段、预约和报修选项、管理员指标卡。演示数据服务照常提供样例数据。
+
+已运行 npm run build，含 TypeScript 检查。Chromium 验证了位移图加载、设备及预约时段选择、禁用状态、管理指标跳转、减少透明度回退。检查尺寸为 1440×900 与 1366×768。截图保存为 docs/previews/liquid-cards-lab.png 和 docs/previews/liquid-cards-admin.png。启动方式见 README。
+
+## 2026-12-09 班审通按钮动效
+
+依据班审通源码归档中 web/styles.css 的通用按钮及登录主按钮，将两档动效接入项目。角色入口、预约设备、预约提交和报修提交采用扫光与回弹。普通按钮、设备速选与分段控件按压缩到 98%。减少动态效果时关闭这些运动，只有精细指针悬停才触发扫光。
+
+运行 npm --prefix frontend run build 通过。Chromium 实测入口悬停上浮 2px、光带位移、按下缩到 97% 并下移 1px，学生入口跳转和预约弹窗正常；减少动态效果时变形及光带均关闭。演示数据、启动命令沿用 README。
+
+## 2026-12-09 实验室空间布置
+
+管理员从「空间布置」进入三维编辑器，拖放、旋转、吸附、撤销并发布家具和设备。两间房间使用原有场景模型，可切换平面编辑。桌台会带动其上的设备移动与旋转。设备支持按模板新增、修改名称和型号规格、收纳并恢复。草稿与发布数据保存在当前浏览器，服务层统一向学生空间、设备台账和统计提供发布版本。
+
+运行 `npm --prefix frontend run build` 通过。Chromium 实测三维拖动和台面落点、桌台联动、草稿刷新和房间切换、学生跨标签页更新、预约对收纳的限制，以及 WebGL 不可用时的平面编辑与键盘微调。检查了 1440×900、1366×768 和 390×844 视口。正式服务器持久化与跨设备同步留待后端阶段接入。

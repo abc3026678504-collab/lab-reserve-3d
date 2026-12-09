@@ -4,9 +4,9 @@
 
 ## 当前状态
 
-仅建立了 Git 仓库、需求边界与协作规则，尚未创建应用代码，也没有启动服务。
+已完成**阶段 A：前端美术设计与视觉实现**（由反重力 Antigravity 交付），包含可运行的 Vue 3 + TypeScript + Vite 5 前端原型、轻量 Three.js 实验室 3D 场景与二维平面降级视图、学生端与管理端全套核心页面及集中模拟数据。
 
-**当前安排：反重力（Antigravity）负责前端美术设计与视觉实现。业务逻辑、数据库和后端留到后续阶段。**
+管理员可在 `/admin/layout` 拖放家具和设备、调整布局并发布到当前浏览器的学生视图。草稿与发布版本保存在浏览器本地。预约、审批与报修使用虚构演示数据，正式认证、业务接口与数据库留待阶段 B 接入。
 
 ## 开始工作
 
@@ -39,6 +39,25 @@ docs/
 
 ## 启动与交付
 
-目前没有启动命令。反重力生成前端后应在此补充实际使用的 Node 版本、安装、运行、构建命令和端口，并说明哪些内容仍是演示数据。
+实测环境：Node.js `v26.13.0`，npm `11.20.0`（Windows 下若 PowerShell 禁止脚本策略，请使用 `npm.cmd`）。
 
-本仓库仅在本地初始化，尚未创建或关联 GitHub/Gitee 远程仓库。
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+启动后默认访问 `http://localhost:5173/`（演示入口），也可直接进入学生空间 `http://localhost:5173/lab` 或管理员工作台 `http://localhost:5173/admin`。如需强制查看二维平面降级视图，访问 `http://localhost:5173/lab?view=plan`。
+
+常用命令：
+
+```bash
+cd frontend
+npm run typecheck   # TypeScript 类型检查（vue-tsc -b）
+npm run build       # 类型检查并生产构建
+npm run preview     # 预览生产构建产物
+```
+
+页面预览截图位于 `docs/previews/`，设计执行说明见 `docs/DESIGN-NOTES.md`，阶段验证与交接细节见 `docs/PROGRESS.md`。
+
+GitHub 仓库：[lab-reserve-3d](https://github.com/abc3026678504-collab/lab-reserve-3d)。
