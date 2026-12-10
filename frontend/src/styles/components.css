@@ -494,5 +494,5 @@
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .shell .topbar, .stage .stage-legend, .stage .scene-btn {background: #fff; backdrop-filter: none;}
+  .shell .topbar, .stage .stage-legend {background: #fff; backdrop-filter: none;}
 }

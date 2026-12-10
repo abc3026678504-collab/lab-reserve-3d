@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EdgeGlowSurface from '@/components/common/EdgeGlowSurface.vue'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -430,10 +431,9 @@ onBeforeUnmount(() => {
 
     <!-- 右上角视角控制 -->
     <div class="scene-controls">
-      <button type="button" class="btn btn--sm scene-btn" data-glass="rim" v-glass-light title="恢复默认视角" @click="resetCamera(false)">
-        <RotateCcw aria-hidden="true" />
-        视角复位
-      </button>
+      <EdgeGlowSurface class="scene-reset" title="恢复默认视角" @click="resetCamera(false)">
+        <RotateCcw class="reset-icon" aria-hidden="true" />视角复位
+      </EdgeGlowSurface>
     </div>
 
     <!-- 右下角极简操作提示 -->
@@ -503,10 +503,8 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 6px;
 }
-.scene-btn {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(4px);
-}
+.scene-reset { --edge-padding: 16px; --edge-height: 34px; }
+.reset-icon { width: 14px; height: 14px; }
 .scene-hint {
   position: absolute;
   right: 12px;
@@ -527,6 +525,6 @@ onBeforeUnmount(() => {
   height: 13px;
 }
 @media(max-width:1399px){.scene-hint{top:52px;bottom:auto;right:12px}}@media(max-width:650px){.scene-hint{display:none}}
-.scene-btn{position:relative;border-radius:999px;height:34px;padding-inline:14px}.scene-host{background:radial-gradient(ellipse at 88% 12%,#f9efd9,transparent 65%),linear-gradient(145deg,#e7eaf6,#becae2)}
+.scene-host{background:radial-gradient(ellipse at 88% 12%,#f9efd9,transparent 65%),linear-gradient(145deg,#e7eaf6,#becae2)}
 .scene-controls{top:62px;right:14px}.scene-hint{top:auto;bottom:12px}@media(max-width:1399px){.scene-hint{display:none}}
 </style>

@@ -5,7 +5,6 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/components.css'
 import './styles/glass.css'
-import { glassLight } from './composables/glassLight'
 import { glideTabs } from './composables/glideTabs'
 
 // 浏览器的原生校验提示随浏览器语言变化，项目表单统一使用中文。
@@ -40,4 +39,4 @@ document.addEventListener('input', (event) => {
   )
     field.setCustomValidity('')
 })
-createApp(App).directive('glass-light', glassLight).directive('glide-tabs', glideTabs).use(router).mount('#app')
+createApp(App).directive('glide-tabs', glideTabs).use(router).mount('#app')

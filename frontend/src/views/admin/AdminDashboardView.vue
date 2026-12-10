@@ -71,13 +71,13 @@ onMounted(refresh)
     <!-- 顶部 4 个有明确口径的指标卡 -->
     <section class="kpi-grid" aria-label="关键运行指标">
       <template v-if="loading || !summary">
-        <div v-for="i in 4" :key="i" class="panel kpi" data-glass="card" v-glass-light>
+        <div v-for="i in 4" :key="i" class="panel kpi" data-glass="card">
           <div class="skeleton" style="height: 76px"></div>
         </div>
       </template>
 
       <template v-else>
-        <article class="panel kpi" data-glass="card" v-glass-light>
+        <article class="panel kpi" data-glass="card">
           <div class="kpi__top">
             <span class="kpi__label">今日预约占用率</span>
             <span class="kpi__icon kpi__icon--teal"><Gauge aria-hidden="true" /></span>
@@ -88,7 +88,7 @@ onMounted(refresh)
           </p>
         </article>
 
-        <RouterLink class="panel kpi kpi--link" data-glass="card" v-glass-light to="/admin/reservations">
+        <RouterLink class="panel kpi kpi--link" data-glass="card" to="/admin/reservations">
           <div class="kpi__top">
             <span class="kpi__label">待审批预约</span>
             <span class="kpi__icon kpi__icon--amber"><Hourglass aria-hidden="true" /></span>
@@ -97,7 +97,7 @@ onMounted(refresh)
           <p class="kpi__sub">等待管理员审核的预约申请</p>
         </RouterLink>
 
-        <RouterLink class="panel kpi kpi--link" data-glass="card" v-glass-light to="/admin/repairs?filter=ACTIVE">
+        <RouterLink class="panel kpi kpi--link" data-glass="card" to="/admin/repairs?filter=ACTIVE">
           <div class="kpi__top">
             <span class="kpi__label">待处理报修</span>
             <span class="kpi__icon kpi__icon--blue"><Wrench aria-hidden="true" /></span>
@@ -110,7 +110,7 @@ onMounted(refresh)
           </p>
         </RouterLink>
 
-        <RouterLink class="panel kpi kpi--link" data-glass="card" v-glass-light to="/admin/reservations?filter=IN_USE">
+        <RouterLink class="panel kpi kpi--link" data-glass="card" to="/admin/reservations?filter=IN_USE">
           <div class="kpi__top">
             <span class="kpi__label">当前使用中</span>
             <span class="kpi__icon kpi__icon--violet"><Play aria-hidden="true" /></span>

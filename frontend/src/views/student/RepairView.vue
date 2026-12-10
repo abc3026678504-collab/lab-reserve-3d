@@ -190,7 +190,7 @@ async function onSubmit() {
               :key="sev"
               type="button"
               role="radio"
-              class="sev-card" data-glass="card" v-glass-light
+              class="sev-card" data-glass="card"
               :aria-checked="severity === sev"
               @click="severity = sev"
             >

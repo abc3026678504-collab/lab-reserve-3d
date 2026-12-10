@@ -38,7 +38,7 @@ function slotEntry(slotId: string) {
 <template>
   <aside class="detail panel" aria-label="设备详情">
     <template v-if="device">
-      <div class="detail__head" data-glass="card" v-glass-light>
+      <div class="detail__head" data-glass="card">
         <div class="detail__meta-row">
           <span class="mono detail__code">{{ device.code }}</span>
           <span class="detail__cat">{{ device.category }}</span>

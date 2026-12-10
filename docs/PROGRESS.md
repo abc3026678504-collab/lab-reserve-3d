@@ -229,3 +229,9 @@ Vue 已接入登录、角色路由、用户管理、设备台账、预约审批�
 - 登录成功时，七色小礼花从鼠标点击处散开，用键盘提交时从登录按钮中心散开。提交预约、批准等正向操作在服务器确认后触发 Sakuga 原版白色描边按钮和彩色粒子。取消、失败及减少动态效果模式保留文字反馈。[Sakuga VFX 按钮源码](https://github.com/finktheartist/sakuga-vfx/tree/58e1fae697fde98957d4bdad21e9ae8184bed7bf/button)
 - Computer Use 实测点击切换三维与平面，移动指针后暖色高光随之换边。在 390×844 窗口用鼠标将设备栏从开头拖至图形工作站，再拖回首台数控铣床，读取到的横向滚动位置依次为 0、1126、0 像素。空间切换和拖动过程中浏览器无控制台错误。
 - 检查了 1440×900、1366×768 和 390×844 的页面布局。隔离验收库实测学生和管理员登录、学生提交预约、管理员批准、学生取消，以及点击和键盘登录的礼花起点、减少动态效果时的反馈。两条验收预约均已取消。运行 `npm --prefix frontend run build`，Vue TypeScript 检查和 Vite 生产构建通过。
+
+### MicroKit 原版边缘光 · 2026-12-10
+
+- 学生空间的「视角复位」、学生与管理员的三维／平面切换使用 MicroKit 原始 CSS 的光芯、柔光和左右镜像边缘，按上游弹簧参数跟随指针横向移动。复位按钮沿用原版灰色底面和深棕文字，空间切换保留靛蓝选中标记。样式随项目分发，MIT 许可证位于 `frontend/public/third-party/microkit/LICENSE`。[原版演示](https://microkit.co/components/cursor-edge-glow-button) · [对应源码版本](https://github.com/henriquegpb/microkit/tree/bb223d1db8d60a22a5d5ddb9f9c5174718e200d9/components/interactions/cursor-edge-glow-button)
+- 移除覆盖鼠标的全局光圈和普通卡片的指针追光。管理表格、实体列表以及业务提示继续使用各自的静态毛玻璃底色和状态文字。
+- Computer Use 在 1440×900 下实测复位按钮从左往右悬停，高光随之换边；点击复位和切换平面成功。390×844 下点击返回三维成功。1366×768 下点击管理员用户记录，详情和选中行同步更新；在空间布置页点击平面成功。减少动态效果模式下高光图层隐藏。实测期间浏览器无控制台错误，Vue 类型检查和生产构建通过。

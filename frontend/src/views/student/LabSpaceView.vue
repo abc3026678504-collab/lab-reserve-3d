@@ -316,13 +316,13 @@ function statusDotColor(dev: Device): string {
               @change="setView"
             />
             <!-- 左上角实验室简介条 -->
-            <div v-if="activeLab" class="stage-meta" data-glass="card" v-glass-light>
+            <div v-if="activeLab" class="stage-meta" data-glass="card">
               <strong>{{ activeLab.name }}</strong>
               <span>{{ activeLab.building }} · {{ activeLab.room }}　{{ devices.length }} 台设备</span>
             </div>
 
             <!-- 左下角状态图例 -->
-            <div class="stage-legend" :class="{'plan-legend': viewMode === 'plan'}" data-glass="rim" v-glass-light aria-label="设备状态图例">
+            <div class="stage-legend" :class="{'plan-legend': viewMode === 'plan'}" data-glass="rim" aria-label="设备状态图例">
               <span v-for="st in SCENE_LEGEND_ORDER" :key="st" class="legend-item">
                 <i class="legend-dot" :style="{ background: SCENE_STATUS[st].color }"></i>
                 <span>{{ SCENE_STATUS[st].label }}</span>
@@ -338,7 +338,7 @@ function statusDotColor(dev: Device): string {
               v-for="dev in filteredDevices"
               :key="dev.id"
               type="button"
-              class="quick-chip" data-glass="card" v-glass-light
+              class="quick-chip" data-glass="card"
               :class="{ 'is-selected': dev.id === selectedDeviceId }"
               @click="selectDevice(dev.id)"
             >

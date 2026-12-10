@@ -1,44 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
 import ToastHost from '@/components/common/ToastHost.vue'
-const cursorLight = ref<HTMLSpanElement>()
-let litEntity: Element | null = null
-
-function hideLight() {
-  if (litEntity && cursorLight.value) cursorLight.value.hidden = true
-  litEntity = null
-}
-
-function followPointer(event: PointerEvent) {
-  const light = cursorLight.value
-  if (!light || event.pointerType !== 'mouse' || !(event.target instanceof Element)) return hideLight()
-  let entity = event.target.closest('.entity-glass')
-  // The scene hint lets clicks and drags pass through to the canvas.
-  if (!entity && event.target.closest('.scene-canvas')) {
-    const hint = event.target.closest('.scene-host')?.querySelector('.scene-hint')
-    const box = hint?.getBoundingClientRect()
-    if (hint && box && event.clientX >= box.left && event.clientX < box.right &&
-        event.clientY >= box.top && event.clientY < box.bottom) entity = hint
-  }
-  if (!entity) return hideLight()
-  if (entity !== litEntity) {
-    litEntity = entity
-    const hue = getComputedStyle(entity).getPropertyValue('--entity-light').trim()
-    light.style.setProperty('--light-color', hue || '#ffd34c')
-    light.hidden = false
-  }
-  light.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`
-}
-onMounted(() => {
-  document.addEventListener('pointermove', followPointer, { capture: true, passive: true })
-  document.documentElement.addEventListener('pointerleave', hideLight)
-  document.addEventListener('scroll', hideLight, true)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('pointermove', followPointer, true)
-  document.documentElement.removeEventListener('pointerleave', hideLight)
-  document.removeEventListener('scroll', hideLight, true)
-})
 </script>
 
 <template>
@@ -65,5 +26,4 @@ onBeforeUnmount(() => {
   </svg>
   <RouterView />
   <ToastHost />
-  <span ref="cursorLight" class="entity-cursor-light" aria-hidden="true" hidden />
 </template>
