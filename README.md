@@ -6,7 +6,7 @@
 
 已完成**阶段 A：前端美术设计与视觉实现**（由反重力 Antigravity 交付），包含可运行的 Vue 3 + TypeScript + Vite 5 前端原型、轻量 Three.js 实验室 3D 场景与二维平面降级视图、学生端与管理端全套核心页面及集中模拟数据。
 
-管理员可在 `/admin/layout` 拖放家具和设备、调整布局并发布到当前浏览器的学生视图。草稿与发布版本保存在浏览器本地。预约、审批与报修使用虚构演示数据，正式认证、业务接口与数据库留待阶段 B 接入。
+已完成后端 Phase 1。MySQL 存储实验室、设备、布局、预约和工单样例，Spring Boot 提供真实登录和管理员用户管理接口。Vue 页面仍使用演示数据，布局草稿和发布版本保存在浏览器本地。真实登录页和用户管理页规划在 Phase 4。
 
 ## 开始工作
 
@@ -19,7 +19,7 @@
 
 ```text
 frontend/                 前端，当前由反重力负责设计实现
-backend/                  后端预留，当前不开发
+backend/                  Spring Boot 后端及数据库初始化脚本
 docs/
   PRODUCT.md              产品边界与后续业务要求
   DESIGN-BRIEF.md         视觉方向与页面设计要求
@@ -32,10 +32,36 @@ docs/
 ## 技术基线
 
 - 前端：Vue 3、TypeScript、Vite 5、Vue Router；3D 使用 Three.js。
-- 后端计划：JDK 8、Spring Boot 2.7.18、MyBatis-Plus 3.5.3.1、MySQL 8。
+- 后端：JDK 8、Spring Boot 2.7.18、MyBatis-Plus 3.5.3.1、MySQL 8。
 - 前后端分离。业务时间统一按 Asia/Shanghai 解释。
 - 版本基线来自课堂资料，为课堂兼容性约束；不代表生产环境最新技术建议。
-- 前端依赖由反重力实现时选择兼容版本，提交锁文件；后端不在本阶段初始化。
+
+## 启动后端
+
+在项目根目录操作。首次安装时，以拥有建库权限的账号打开 MySQL 客户端，执行 `SOURCE backend/src/main/resources/db/schema.sql`。**该脚本会重建九张项目表，仅在初始化或有意重置演示库时运行。** 后端启动不会自动执行脚本。样例日期相对初始化当天生成。
+
+在 PowerShell 中选择 JDK 8，确保 Maven 可用，然后运行：
+
+```powershell
+cd backend
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host '本机 MySQL 密码' -AsSecureString)).Password
+mvn spring-boot:run
+```
+
+默认数据库为 `127.0.0.1:3306/lab_reserve_db`，用户为 `root`。可设置 `DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USER` 覆盖。本机数据库密码通过环境变量传入。
+
+服务默认位于 `http://127.0.0.1:8080/api`。预置应用账号为管理员 `admin` 和学生 `student`，两者初始演示密码均为 `123456`。登录返回 `data.token`、`data.expiresIn`（秒）和 `data.user`；后续请求传入 `Authorization: Bearer <token>`。每个账号保留一个有效会话，有效期两小时。
+
+| 方法和路径（相对 `/api`） | 用途与主要参数 |
+| --- | --- |
+| `POST /auth/login` | JSON 包含 `username`、`password` |
+| `GET /auth/me`、`POST /auth/logout` | 获取当前用户、注销会话 |
+| `GET /admin/users` | 管理员查询，支持 `page`、`size`（1～100）、`keyword`、`role`、`enabled` |
+| `POST /admin/users` | 新建，包含 `username`、`name`、`affiliation`、`role`、`password`，可传 `enabled` |
+| `PUT /admin/users/{id}` | 编辑用户名、姓名、组织与角色 |
+| `PATCH /admin/users/{id}/status` | 传入布尔值字段 `enabled` |
+| `POST /admin/users/{id}/reset-password` | 传入新密码字段 `password` |
+| `DELETE /admin/users/{id}` | 逻辑删除并保留历史关联与用户名。当前管理员不能删除自己 |
 
 ## 启动与交付
 
