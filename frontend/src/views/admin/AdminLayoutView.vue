@@ -61,6 +61,7 @@ const deviceTemplates = computed(() => {
   return [...templates.values()]
 })
 const pending = shallowRef<Piece | null>(null)
+const catalogSelection = ref('')
 const history = shallowRef<Room[]>([])
 const notice = ref('')
 const mode = ref<'3D' | '平面'>('3D')
@@ -103,10 +104,12 @@ async function switchLab(id: string) {
   }
 }
 function cancel() {
+  catalogSelection.value = ''
   pending.value = null
   notice.value = ''
 }
-function begin(piece: Piece) {
+function begin(piece: Piece, catalogKey = '') {
+  catalogSelection.value = catalogKey
   pending.value = { ...piece }
   notice.value = ''
 }
@@ -120,7 +123,7 @@ function newId() {
   ).join('')
 }
 function addFurniture(kind: LabLayoutItem['kind']) {
-  begin(furnishing({ id: newId(), kind, x: 0, z: 0 }))
+  begin(furnishing({ id: newId(), kind, x: 0, z: 0 }), kind)
 }
 function addDevice(template: Device) {
   const id = newId()
@@ -136,6 +139,7 @@ function addDevice(template: Device) {
       statusNote: undefined,
       position: { ...template.position, x: 0, z: 0, rotationY: 0 },
     }),
+    template.id,
   )
 }
 function move(x: number, z: number) {
@@ -391,19 +395,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
           </button>
         </div>
         <div v-if="tab === '家具'" class="tile-grid">
-          <button v-for="(v, k) in furniture" :key="k" class="tile" @click="addFurniture(k)">
+          <button v-for="(v, k) in furniture" :key="k" class="tile entity-glass"
+            :aria-pressed="catalogSelection === k" @click="addFurniture(k)">
             <component :is="icons[k]" /><b>{{ v[0] }}</b
             ><small>{{ v[1] }} × {{ v[2] }} m</small>
           </button>
         </div>
         <div v-else-if="tab === '设备'" class="tile-grid">
-          <button v-for="d in deviceTemplates" :key="d.id" class="tile" @click="addDevice(d)">
+          <button v-for="d in deviceTemplates" :key="d.id" class="tile entity-glass"
+            :aria-pressed="catalogSelection === d.id" @click="addDevice(d)">
             <CircuitBoard /><b>{{ d.name.replace(/\s*\d+\s*号$/, '') }}</b
             ><small>{{ d.position.y ? '台面设备' : '落地设备' }}</small>
           </button>
         </div>
         <div v-else-if="stored.length" class="tile-grid">
-          <button v-for="d in stored" :key="d.id" class="tile" @click="begin(equipment(d))">
+          <button v-for="d in stored" :key="d.id" class="tile entity-glass"
+            :aria-pressed="pending?.id === d.id" @click="begin(equipment(d))">
             <Package /><b>{{ d.name }}</b
             ><small>{{ d.code }}</small>
           </button>
@@ -411,7 +418,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-else class="empty">库房里暂时没有收纳的设备。</p>
         <label class="object-picker"
           >已摆放物件<select
-            class="select"
+            class="select entity-glass"
+            :class="{ 'is-selected': !!selectedInRoom }"
             aria-label="选中场内物件"
             :value="selectedInRoom?.id ?? ''"
             @change="select(($event.target as HTMLSelectElement).value)"
@@ -586,14 +594,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
   justify-items: center;
   align-content: center;
   gap: 3px;
-  background: var(--c-surface-2);
+  background-color: var(--c-surface-2);
   border: 1px solid var(--c-border);
   border-radius: 9px;
 }
 .tile:hover,
 .tile:focus-visible {
   border-color: var(--c-primary);
-  background: var(--c-primary-soft);
 }
 .tile svg {
   width: 22px;

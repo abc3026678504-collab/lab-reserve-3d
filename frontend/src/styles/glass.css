@@ -66,3 +66,33 @@
   }
   [data-glass="rim"]::after { display: none; }
 }
+
+/* Keep the wash continuous across a row; text and status badges paint above it. */
+.entity-glass,
+.data-table tbody tr.entity-glass {
+  background-image: var(--entity-wash, none);
+}
+.entity-glass:is(.is-selected, [aria-pressed="true"]),
+.data-table tbody tr.entity-glass.is-selected {
+  --entity-wash: linear-gradient(110deg, rgb(122 205 182 / 54%), rgb(171 221 207 / 48%) 55%, rgb(142 209 193 / 46%));
+  background-color: rgb(243 251 247 / 84%);
+  backdrop-filter: blur(5px) saturate(120%);
+  box-shadow: inset 3px 0 #267966, inset 0 1px rgb(255 255 255 / 68%);
+}
+.entity-glass:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .entity-glass,
+  .data-table tbody tr.entity-glass {
+    background-image: none;
+    backdrop-filter: none;
+  }
+  .entity-glass:is(.is-selected, [aria-pressed="true"]),
+  .data-table tbody tr.entity-glass.is-selected {
+    background-color: var(--c-primary-soft);
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+}

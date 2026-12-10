@@ -120,8 +120,13 @@ async function save() {
             <tr
               v-for="u in records"
               :key="u.id"
+              class="entity-glass"
+              tabindex="0"
+              :aria-selected="u.id === selected?.id"
               :class="{ 'is-selected': u.id === selected?.id }"
               @click="selectedId = u.id"
+              @keydown.enter.self.prevent="selectedId = u.id"
+              @keydown.space.self.prevent="selectedId = u.id"
             >
               <td>
                 <button class="btn btn--ghost btn--sm" @click="selectedId = u.id">{{ u.name }}</button>

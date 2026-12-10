@@ -118,8 +118,13 @@ const selected = computed(
             <tr
               v-for="item in filtered"
               :key="item.ticket.id"
+              class="entity-glass"
+              tabindex="0"
+              :aria-selected="selected?.ticket.id === item.ticket.id"
               :class="{ 'is-selected': selected?.ticket.id === item.ticket.id }"
               @click="selectedId = item.ticket.id"
+              @keydown.enter.self.prevent="selectedId = item.ticket.id"
+              @keydown.space.self.prevent="selectedId = item.ticket.id"
             >
               <td>
                 <div class="cell-main">{{ item.ticket.title ?? '设备报修' }}</div>

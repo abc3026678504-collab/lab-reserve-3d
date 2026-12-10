@@ -129,8 +129,13 @@ onMounted(async () => {
             <tr
               v-for="dev in filtered"
               :key="dev.id"
+              class="entity-glass"
+              tabindex="0"
+              :aria-selected="selected?.id === dev.id"
               :class="{ 'is-selected': selected?.id === dev.id }"
               @click="selectedId = dev.id"
+              @keydown.enter.self.prevent="selectedId = dev.id"
+              @keydown.space.self.prevent="selectedId = dev.id"
             >
               <td class="mono">{{ dev.code }}</td>
               <td>
