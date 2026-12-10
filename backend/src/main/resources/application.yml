@@ -1,6 +1,10 @@
 server:
   port: ${SERVER_PORT:8080}
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:lab_reserve_db}?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=false&allowPublicKeyRetrieval=true
     username: ${DB_USER:root}
@@ -19,4 +23,8 @@ mybatis-plus:
   global-config:
     banner: false
 lab:
+  booking:
+    cancellation-minutes: 30
+    early-check-in-minutes: 15
+    late-check-in-minutes: 15
   upload-directory: ${UPLOAD_DIR:./uploads}

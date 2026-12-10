@@ -1,6 +1,6 @@
 import type { DemoActionResult, ReservationStatus } from '@/types/domain'
 import type { ReservationRecord } from '@/types/view'
-import { DEMO_USERS, TIME_SLOTS } from '@/mocks/clock'
+import { DEMO_CLOCK, DEMO_USERS, TIME_SLOTS } from '@/mocks/clock'
 import { publishedDevices } from './roomStore'
 import { LABORATORIES } from '@/mocks/laboratories'
 import { RESERVATIONS } from '@/mocks/reservations'
@@ -75,4 +75,20 @@ export function reservationActionDemo(
 export const DEMO_STUDENT_ACTIONS: Partial<Record<ReservationStatus, ('cancel' | 'checkIn')[]>> = {
   PENDING: ['cancel'],
   APPROVED: ['checkIn', 'cancel'],
+}
+
+/** 演示时钟与默认签到窗口；正式联调时取服务端给出的操作窗口。 */
+export function checkInRestriction({ reservation, device, slot }: ReservationRecord): string {
+  if (device.status !== 'AVAILABLE') return '设备当前不可用'
+  const now = Date.parse(`${DEMO_CLOCK.date}T${DEMO_CLOCK.time}:00+08:00`)
+  const start = Date.parse(`${reservation.date}T${slot.startTime}:00+08:00`)
+  const end = Date.parse(`${reservation.date}T${slot.endTime}:00+08:00`)
+  const windowMs = 15 * 60_000
+  if (now < start - windowMs) {
+    const opens = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(start - windowMs)
+    return `${opens} 开放签到`
+  }
+  return now > start + windowMs || now >= end ? '签到时间已过' : ''
 }

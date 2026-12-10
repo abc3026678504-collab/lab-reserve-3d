@@ -29,7 +29,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({BindException.class, ConstraintViolationException.class,
             MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class,
-            org.springframework.web.bind.MissingServletRequestParameterException.class})
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class})
     public ResponseEntity<R<Void>> invalidInput() {
         return error(HttpStatus.BAD_REQUEST, "请求参数不符合要求，请检查字段和取值");
     }
@@ -37,6 +38,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<R<Void>> duplicateKey() {
         return error(HttpStatus.CONFLICT, "记录的唯一标识已被使用");
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<R<Void>> uploadTooLarge() {
+        return error(HttpStatus.PAYLOAD_TOO_LARGE, "图片不能超过 5 MB");
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

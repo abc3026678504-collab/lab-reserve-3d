@@ -27,7 +27,8 @@ public class AuthInterceptor implements HandlerInterceptor {
             RequireRole role = method.getMethodAnnotation(RequireRole.class);
             if (role == null) role = method.getBeanType().getAnnotation(RequireRole.class);
             if (role != null && role.value() != user.getRole()) {
-                throw new BizException(HttpStatus.FORBIDDEN, "需要管理员权限");
+                throw new BizException(HttpStatus.FORBIDDEN, role.value() == cn.labreserve.entity.Role.ADMIN
+                        ? "需要管理员权限" : "需要学生身份");
             }
         }
         request.setAttribute(CURRENT_USER, user);

@@ -6,7 +6,7 @@
 
 已完成**阶段 A：前端美术设计与视觉实现**（由反重力 Antigravity 交付），包含可运行的 Vue 3 + TypeScript + Vite 5 前端原型、轻量 Three.js 实验室 3D 场景与二维平面降级视图、学生端与管理端全套核心页面及集中模拟数据。
 
-已完成后端 Phase 1、2。Spring Boot 提供登录、用户管理、设备台账、布局草稿与发布、可约时段和场景占用接口。现有 Vue 页面使用演示数据和浏览器本地布局，Phase 4 将页面接入这些接口。
+后端 Phase 1～3 已实现登录、用户管理、台账、空间布置、预约审批与签到、维修联动及统计看板。现有 Vue 页面使用演示数据和本地布局，Phase 4 将页面接入这些接口。
 
 ## 开始工作
 
@@ -83,7 +83,28 @@ mvn spring-boot:run
 
 保存草稿仅更新管理员版本。发布时，同一事务同步布局、新设备、坐标和收纳状态。台账操作也更新版本号，并把实际改变的字段合入已有草稿。未完成预约或未结报修会阻止收纳和删除。收纳标记与设备运行状态独立，恢复摆放后可继续使用原有运行状态。
 
-可约性使用上海时钟，时段结束时记为已过。优先处理设备不可用、已过或未开放日期、整间教学占用，随后依次判断使用中、待审批或已批准预约、可用。
+可约性使用上海时钟。时段开始后停止接受新申请，已有预约继续显示占用状态，时段结束时记为已过。
+
+## 预约、报修与看板接口
+
+路径均相对 `/api`。列表支持 `page`、`size`（1～100）、`status`、`keyword`，分页结果在 `data.records`，总数在 `data.total`。
+
+| 请求 | 输入与结果 |
+| --- | --- |
+| `POST /reservations` | 学生提交 `deviceId,date,slotIds,purpose`，返回逐时段预约数组。所选时段全部成功才写入。开放日期为上海今天起连续七天。 |
+| `GET /my/reservations`、`GET /admin/reservations` | 学生仅查询本人，管理员可按人名、设备名或编号、预约号、用途检索。 |
+| `POST /admin/reservations/{id}/approve`、`reject` | 可传 `{"reviewNote":"说明"}`。仅处理待审批预约，批准时重新检查设备、时段、课程及个人冲突。 |
+| `POST /reservations/{id}/cancel`、`check-in` | 学生操作本人记录。待审批可取消；已批准可在开始前至少 30 分钟取消。签到默认从开始前 15 分钟至开始后 15 分钟，包含两个端点，且必须早于时段结束。 |
+| `POST /files/upload` | 已登录用户上传 multipart 字段 `file`，返回 `data.url`。支持 PNG/JPEG，每张至多 5 MB、1600 万像素。图片保存在 `UPLOAD_DIR` 指定目录。 |
+| `POST /repairs` | 学生提交 `deviceId,title,description,severity`（LOW/MEDIUM/HIGH），可附 `attachments`（至多六个已上传 URL）。新工单为 OPEN。 |
+| `GET /my/repairs`、`GET /admin/repairs` | 分页记录包含 `attachments`、完整 `timeline` 和 `affectedReservationIds`。 |
+| `POST /admin/repairs/{id}/confirm` | OPEN → IN_PROGRESS。可传 `{"strategy":"CANCEL","note":"维修说明"}`，默认取消，也支持 REJECT。未来待批/已批准预约以及仍可签到的预约会保留记录、处置原因和关联工单号。 |
+| `POST /admin/repairs/{id}/resolve`、`close` | 修复后转 RESOLVED，最后一张维修中工单修复时恢复设备。OPEN 或 RESOLVED 可关闭。可传 `{"note":"说明"}`。 |
+| `GET /admin/dashboard/summary` | 返回前端 `DashboardSummary`。容量为在场 AVAILABLE 设备数 × 每日时段数。收纳设备在分布中归入 DISABLED，保留原始运行状态。 |
+
+签到与取消窗口在 `application.yml` 的 `lab.booking` 下配置。定时任务每分钟整点推进到期记录，时段开始仍待批、超过签到截止仍未签到时记为 EXPIRED，使用中到时结束记为 COMPLETED，并保留系统说明。已有项目库直接运行即可。
+
+Phase 4 接入 `labService.ts` 时，`GET /laboratories/{id}/layout` 的 `data` 是 Room，给 `LabSpaceView.vue` 的 `getLabLayout(id)` 返回 `data.layout`。
 
 ## 启动与交付
 

@@ -17,7 +17,7 @@ import java.util.stream.IntStream;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AvailabilityService {
-    private static final int WINDOW_DAYS = 7;
+    static final int WINDOW_DAYS = 7;
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final DeviceCatalog devices;
@@ -93,7 +93,7 @@ public class AvailabilityService {
         args.add(java.sql.Date.valueOf(date));
         args.add(java.sql.Date.valueOf(date));
         Collections.addAll(args, parameters);
-        String sql = "SELECT d.id,d.status,d.`stored`,s.id AS slot_id,s.end_time,b.reason," +
+        String sql = "SELECT d.id,d.status,d.`stored`,s.id AS slot_id,s.start_time,s.end_time,b.reason," +
                 " MAX(CASE r.status WHEN 'IN_USE' THEN 2 WHEN 'PENDING' THEN 1 WHEN 'APPROVED' THEN 1 ELSE 0 END) active_rank" +
                 " FROM device d CROSS JOIN time_slot s LEFT JOIN lab_schedule_block b ON b.laboratory_id=d.laboratory_id" +
                 " AND b.booking_date=? AND b.slot_id=s.id LEFT JOIN reservation r ON r.device_id=d.id AND r.slot_id=s.id" +
@@ -101,12 +101,13 @@ public class AvailabilityService {
                 " GROUP BY d.id,d.status,d.`stored`,s.id,s.start_time,s.end_time,b.reason ORDER BY d.id,s.start_time";
         return jdbc.query(sql, (rs, i) -> {
             Slot slot = classify(rs.getString("slot_id"), rs.getString("status"), rs.getBoolean("stored"),
-                    date.atTime(rs.getTime("end_time").toLocalTime()), now, rs.getString("reason"), rs.getInt("active_rank"));
+                    date.atTime(rs.getTime("start_time").toLocalTime()), date.atTime(rs.getTime("end_time").toLocalTime()),
+                    now, rs.getString("reason"), rs.getInt("active_rank"));
             return new DeviceSlot(rs.getString("id"), slot);
         }, args.toArray());
     }
 
-    private Slot classify(String id, String deviceStatus, boolean stored, LocalDateTime end,
+    private Slot classify(String id, String deviceStatus, boolean stored, LocalDateTime start, LocalDateTime end,
                           LocalDateTime now, String course, int activeRank) {
         if (stored) return new Slot(id, "UNAVAILABLE", "设备已收纳");
         if ("MAINTENANCE".equals(deviceStatus)) return new Slot(id, "UNAVAILABLE", "设备维护中");
@@ -116,6 +117,7 @@ public class AvailabilityService {
         if (course != null) return new Slot(id, "UNAVAILABLE", course);
         if (activeRank == 2) return new Slot(id, "IN_USE", "使用中");
         if (activeRank == 1) return new Slot(id, "RESERVED", "已有预约");
+        if (!start.isAfter(now)) return new Slot(id, "UNAVAILABLE", "时段已开始");
         return new Slot(id, "AVAILABLE", null);
     }
 }

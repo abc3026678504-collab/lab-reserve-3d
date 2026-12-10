@@ -59,6 +59,9 @@ public class DeviceCatalog {
     }
 
     public void write(DeviceData device, boolean isNew) {
+        if (!isNew && device.getStatus() != DeviceData.Status.MAINTENANCE && mapper.underRepair(device.getId())) {
+            throw conflict("设备仍有维修中的工单，请先完成维修");
+        }
         try {
             if (isNew) mapper.insert(device);
             else mapper.update(device);

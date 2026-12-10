@@ -16,6 +16,7 @@ import type { ReservationRecord } from '@/types/view'
 import { RESERVATION_STATUS } from '@/constants/status'
 import {
   DEMO_STUDENT_ACTIONS,
+  checkInRestriction,
   listMyReservations,
   reservationActionDemo,
 } from '@/services'
@@ -183,10 +184,11 @@ function resetFilters() {
                   v-if="DEMO_STUDENT_ACTIONS[item.reservation.status]?.includes('checkIn')"
                   type="button"
                   class="btn btn--sm btn--primary"
-                  :disabled="busyAction === `checkIn:${item.reservation.id}`"
+                  :disabled="!!checkInRestriction(item) || busyAction === `checkIn:${item.reservation.id}`"
+                  :title="checkInRestriction(item) || undefined"
                   @click="runAction('checkIn', item.reservation.id)"
                 >
-                  签到
+                  {{ checkInRestriction(item) ? '不可签到' : '签到' }}
                 </button>
                 <button
                   v-if="DEMO_STUDENT_ACTIONS[item.reservation.status]?.includes('cancel')"
@@ -257,9 +259,10 @@ function resetFilters() {
               v-if="DEMO_STUDENT_ACTIONS[selected.reservation.status]?.includes('checkIn')"
               type="button"
               class="btn btn--primary btn--block"
+              :disabled="!!checkInRestriction(selected) || busyAction === `checkIn:${selected.reservation.id}`"
               @click="runAction('checkIn', selected.reservation.id)"
             >
-              <CircleCheck aria-hidden="true" />签到使用（演示）
+              <CircleCheck aria-hidden="true" />{{ checkInRestriction(selected) || '签到使用（演示）' }}
             </button>
             <button
               v-if="DEMO_STUDENT_ACTIONS[selected.reservation.status]?.includes('cancel')"

@@ -27,4 +27,7 @@ public interface DeviceMapper {
 
     @Select("SELECT EXISTS(SELECT 1 FROM repair_ticket WHERE device_id=#{id} AND status IN ('OPEN','IN_PROGRESS'))")
     boolean hasOpenTicket(String id);
+
+    @Select("SELECT EXISTS(SELECT 1 FROM repair_ticket WHERE device_id=#{id} AND status='IN_PROGRESS')")
+    boolean underRepair(String id);
 }
