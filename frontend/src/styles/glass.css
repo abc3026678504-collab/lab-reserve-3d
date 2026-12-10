@@ -85,6 +85,8 @@
 .entity-glass {
   --entity-edge: var(--c-primary);
   --entity-tint: #a4a8e8;
+  --entity-band-width: 9px;
+  --entity-band: linear-gradient(to right, var(--entity-edge) var(--entity-band-width), transparent var(--entity-band-width));
 }
 .entity-glass.tone-warning { --entity-edge: var(--tone-amber); --entity-tint: #e5b25d; }
 .entity-glass.tone-info { --entity-edge: var(--tone-blue); --entity-tint: #91b8de; }
@@ -95,12 +97,12 @@
 
 :root .entity-glass:is(.is-selected, [aria-pressed="true"], .entity-accent) {
   background-color: rgb(248 248 252 / 90%);
-  background-image: linear-gradient(110deg,
+  background-image: var(--entity-band), linear-gradient(110deg,
     color-mix(in srgb, var(--entity-tint) 54%, transparent),
     color-mix(in srgb, var(--entity-tint) 34%, transparent) 55%,
     color-mix(in srgb, var(--entity-tint) 44%, transparent));
+  background-origin: border-box;
   backdrop-filter: blur(5px) saturate(120%);
-  box-shadow: inset 0 3px var(--entity-edge), inset 0 4px rgb(255 255 255 / 68%);
 }
 :root .entity-accent {
   border-color: color-mix(in srgb, var(--entity-edge) 34%, white);
@@ -111,7 +113,8 @@
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root .entity-glass:is(.is-selected, [aria-pressed="true"], .entity-accent) {
-    background: color-mix(in srgb, var(--entity-tint) 22%, white);
+    background-color: color-mix(in srgb, var(--entity-tint) 22%, white);
+    background-image: var(--entity-band);
     backdrop-filter: none;
     outline: 2px solid currentColor;
     outline-offset: -2px;

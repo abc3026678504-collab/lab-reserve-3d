@@ -39,10 +39,11 @@ const { toasts, dismiss } = useToast()
   pointer-events: none;
 }
 .toast {
+  --entity-band-width: var(--r-md);
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 12px 12px 12px 14px;
+  padding: 12px 12px 12px calc(var(--entity-band-width) + 8px);
   border: 1px solid var(--c-border);
   border-radius: var(--r-md);
   background: var(--c-surface);

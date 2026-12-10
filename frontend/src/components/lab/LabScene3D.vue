@@ -506,13 +506,14 @@ onBeforeUnmount(() => {
 .scene-reset { --edge-padding: 16px; --edge-height: 34px; }
 .reset-icon { width: 14px; height: 14px; }
 .scene-hint {
+  --entity-band-width: 15px;
   position: absolute;
   right: 12px;
   bottom: 12px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 5px 10px 5px 21px;
   border: 1px solid var(--c-border);
   border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.84);
