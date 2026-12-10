@@ -13,6 +13,9 @@ spring:
   jackson:
     time-zone: Asia/Shanghai
 mybatis-plus:
+  configuration:
+    # 等待实验室行锁后重新读取设备，避免使用事务内加锁前的查询缓存。
+    local-cache-scope: statement
   global-config:
     banner: false
 lab:

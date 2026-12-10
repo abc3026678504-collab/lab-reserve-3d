@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.labreserve.mapper.DeviceMapper">
+    <resultMap id="device" type="cn.labreserve.dto.DeviceData" autoMapping="true">
+        <id column="id" property="id"/>
+        <result column="specifications_json" property="specifications" typeHandler="cn.labreserve.mapper.JsonListHandler$Specifications"/>
+        <result column="instructions_json" property="instructions" typeHandler="cn.labreserve.mapper.JsonListHandler$Instructions"/>
+        <association property="position" javaType="cn.labreserve.dto.DeviceData$Position">
+            <result column="pos_x" property="x"/>
+            <result column="pos_y" property="y"/>
+            <result column="pos_z" property="z"/>
+            <result column="rotation_y" property="rotationY"/>
+        </association>
+    </resultMap>
+
+    <sql id="selectDevice">SELECT * FROM device WHERE deleted=0</sql>
+
+    <select id="get" resultMap="device">
+        <include refid="selectDevice"/> AND id=#{id}
+    </select>
+    <select id="list" resultMap="device">
+        <include refid="selectDevice"/>
+        <if test="lab != null">AND laboratory_id=#{lab}</if>
+        <if test="placedOnly">AND `stored`=0</if>
+        ORDER BY code, id
+    </select>
+    <select id="page" resultMap="device">
+        <include refid="selectDevice"/>
+        <if test="lab != null">AND laboratory_id=#{lab}</if>
+        <if test="status != null">AND status=#{status}</if>
+        <if test="keyword != null and keyword != ''">
+            AND (code LIKE CONCAT('%', #{keyword}, '%') OR name LIKE CONCAT('%', #{keyword}, '%')
+                OR model LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY code, id
+    </select>
+
+    <insert id="insert">
+        INSERT INTO device (id, laboratory_id, code, name, category, model, model_kind, description,
+            specifications_json, instructions_json, status, status_note, location_label, `stored`,
+            pos_x, pos_y, pos_z, rotation_y)
+        VALUES (#{id}, #{laboratoryId}, #{code}, #{name}, #{category}, #{model}, #{modelKind}, #{description},
+            #{specifications,typeHandler=cn.labreserve.mapper.JsonListHandler$Specifications},
+            #{instructions,typeHandler=cn.labreserve.mapper.JsonListHandler$Instructions},
+            #{status}, #{statusNote}, #{locationLabel}, #{stored},
+            #{position.x}, #{position.y}, #{position.z}, #{position.rotationY})
+    </insert>
+    <update id="update">
+        UPDATE device SET
+            code=#{code},
+            name=#{name},
+            category=#{category},
+            model=#{model},
+            model_kind=#{modelKind},
+            description=#{description},
+            specifications_json=#{specifications,typeHandler=cn.labreserve.mapper.JsonListHandler$Specifications},
+            instructions_json=#{instructions,typeHandler=cn.labreserve.mapper.JsonListHandler$Instructions},
+            status=#{status},
+            status_note=#{statusNote},
+            location_label=#{locationLabel},
+            `stored`=#{stored},
+            pos_x=#{position.x},
+            pos_y=#{position.y},
+            pos_z=#{position.z},
+            rotation_y=#{position.rotationY}
+        WHERE id=#{id} AND laboratory_id=#{laboratoryId} AND deleted=0
+    </update>
+</mapper>

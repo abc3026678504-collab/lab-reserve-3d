@@ -6,7 +6,7 @@
 
 已完成**阶段 A：前端美术设计与视觉实现**（由反重力 Antigravity 交付），包含可运行的 Vue 3 + TypeScript + Vite 5 前端原型、轻量 Three.js 实验室 3D 场景与二维平面降级视图、学生端与管理端全套核心页面及集中模拟数据。
 
-已完成后端 Phase 1。MySQL 存储实验室、设备、布局、预约和工单样例，Spring Boot 提供真实登录和管理员用户管理接口。Vue 页面仍使用演示数据，布局草稿和发布版本保存在浏览器本地。真实登录页和用户管理页规划在 Phase 4。
+已完成后端 Phase 1、2。Spring Boot 提供登录、用户管理、设备台账、布局草稿与发布、可约时段和场景占用接口。现有 Vue 页面使用演示数据和浏览器本地布局，Phase 4 将页面接入这些接口。
 
 ## 开始工作
 
@@ -62,6 +62,28 @@ mvn spring-boot:run
 | `PATCH /admin/users/{id}/status` | 传入布尔值字段 `enabled` |
 | `POST /admin/users/{id}/reset-password` | 传入新密码字段 `password` |
 | `DELETE /admin/users/{id}` | 逻辑删除并保留历史关联与用户名。当前管理员不能删除自己 |
+
+### 实验室与设备接口
+
+下表路径均相对 `/api`。读取接口供已登录用户使用，`/admin` 下的接口需要管理员身份。
+
+| 方法和路径 | 输入或返回值 |
+| --- | --- |
+| `GET /laboratories`、`GET /time-slots` | 实验室列表、按开始时间排列的时段 |
+| `GET /booking-dates` | `timezone`、带偏移的 `serverTime`、上海当天起七天的 `dates` |
+| `GET /devices`、`GET /devices/{id}` | 列表可按 `laboratoryId`、`placedOnly` 筛选；详情包含规格、说明和三维坐标 |
+| `GET /admin/devices` | 服务端分页，支持 `page`、`size`、`laboratoryId`、`status`、`keyword` |
+| `POST /admin/devices`、`PUT /admin/devices/{id}` | 提交完整 Device 档案，结构见前端 `types/domain.ts`；新增可省略 ID，编辑时同一设备保留原实验室 |
+| `PATCH /admin/devices/{id}/status`、`DELETE /admin/devices/{id}` | 状态请求含 `status`、`statusNote`，维修或停用须填写原因；删除保留历史记录 |
+| `GET /laboratories/{id}/layout` | 返回已发布 Room，含家具与已摆放设备 |
+| `GET /admin/laboratories/{id}/edition` | 返回 `revision`、`published`、`draft`，每个 Room 包含 `layout`、`devices`、`stored` |
+| `PUT /admin/laboratories/{id}/edition` | 传入读取时的 `revision`、布尔值 `publish`、完整 `room`。包括已收纳设备，其 ID 另列在 `room.stored`。成功返回新版本号，版本过期返回 409 |
+| `GET /devices/{id}/availability?date=YYYY-MM-DD` | 返回 `deviceId`、`date` 和逐时段的 `slotId/status/note` |
+| `GET /laboratories/{id}/occupancy?date=YYYY-MM-DD&slotId=…` | 返回已摆放设备 ID 到时段状态的映射，供 3D 场景着色 |
+
+保存草稿仅更新管理员版本。发布时，同一事务同步布局、新设备、坐标和收纳状态。台账操作也更新版本号，并把实际改变的字段合入已有草稿。未完成预约或未结报修会阻止收纳和删除。收纳标记与设备运行状态独立，恢复摆放后可继续使用原有运行状态。
+
+可约性使用上海时钟，时段结束时记为已过。优先处理设备不可用、已过或未开放日期、整间教学占用，随后依次判断使用中、待审批或已批准预约、可用。
 
 ## 启动与交付
 

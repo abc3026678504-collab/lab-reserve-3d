@@ -28,14 +28,15 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({BindException.class, ConstraintViolationException.class,
-            MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
+            MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
     public ResponseEntity<R<Void>> invalidInput() {
         return error(HttpStatus.BAD_REQUEST, "请求参数不符合要求，请检查字段和取值");
     }
 
     @ExceptionHandler(DuplicateKeyException.class)
-    public ResponseEntity<R<Void>> duplicateUser() {
-        return error(HttpStatus.CONFLICT, "用户名已被使用");
+    public ResponseEntity<R<Void>> duplicateKey() {
+        return error(HttpStatus.CONFLICT, "记录的唯一标识已被使用");
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

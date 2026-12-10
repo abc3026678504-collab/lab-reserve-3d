@@ -12,6 +12,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -46,7 +47,11 @@ public class UserService {
         user.setRole(input.getRole());
         user.setEnabled(input.getEnabled());
         user.setPasswordHash(hashPassword(input.getPassword()));
-        users.insert(user);
+        try {
+            users.insert(user);
+        } catch (DuplicateKeyException ex) {
+            throw new BizException(HttpStatus.CONFLICT, "用户名已被使用");
+        }
         return UserView.from(user);
     }
 
@@ -60,7 +65,11 @@ public class UserService {
             protectSelf(user.getId(), actor);
             revoke(update);
         }
-        users.update(null, update);
+        try {
+            users.update(null, update);
+        } catch (DuplicateKeyException ex) {
+            throw new BizException(HttpStatus.CONFLICT, "用户名已被使用");
+        }
         return UserView.from(users.selectById(id));
     }
 
