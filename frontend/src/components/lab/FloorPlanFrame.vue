@@ -192,7 +192,7 @@ function shortName(value: string) {
 }
 .tag rect {
   fill: #fffefa;
-  stroke: #b8c6bd;
+  stroke: var(--control-edge);
 }
 .tag .name {
   font-size: 13px;
@@ -228,15 +228,18 @@ function shortName(value: string) {
   width: 28px;
   height: 26px;
   cursor: pointer;
-  background: transparent;
-  border: 0;
-  color: #305848;
+  background: var(--control-fill);
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  color: var(--control-ink);
 }
 .controls svg {
   width: 14px;
   height: 14px;
 }
 .controls button:disabled {
-  opacity: 0.35;
+  background: var(--control-muted-fill);
+  color: var(--control-muted-ink);
+  border-color: #adb7b0;
 }
 </style>

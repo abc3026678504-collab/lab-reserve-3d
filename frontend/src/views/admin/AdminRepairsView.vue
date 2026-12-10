@@ -175,7 +175,7 @@ const selected = computed(
 
           <div
             v-if="selected.ticket.affectedReservationIds?.length"
-            class="warn-box" data-glass="card" v-glass-light
+            class="warn-box entity-glass entity-accent tone-warning"
             role="note"
           >
             <TriangleExclamationPoint aria-hidden="true" />
@@ -205,7 +205,7 @@ const selected = computed(
 
           <div v-if="selected.ticket.timeline?.length" class="tl-wrap">
             <h4>处理进度</h4>
-            <ol class="timeline">
+            <ol class="timeline entity-glass entity-accent tone-neutral">
               <li v-for="(step, idx) in selected.ticket.timeline" :key="idx">
                 <span class="timeline__dot" aria-hidden="true"></span>
                 <div class="timeline__top">
@@ -321,9 +321,8 @@ const selected = computed(
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-left: 6px;
-  border-left: 1px solid var(--c-border);
-  margin-left: 4px;
+  padding: 10px 12px 10px 14px;
+  border-radius: var(--r-sm);
 }
 .timeline li {
   position: relative;

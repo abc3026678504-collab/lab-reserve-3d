@@ -24,6 +24,13 @@
   --c-primary-softer: #f0f7f5;
   --c-primary-ring: rgba(31, 122, 112, 0.28);
 
+  --control-fill: #e5efea;
+  --control-hover: #d0e4da;
+  --control-edge: #71867c;
+  --control-ink: #25493d;
+  --control-muted-fill: #e6e9e7;
+  --control-muted-ink: #58655e;
+
   /* 状态色调（文字色 / 浅底 / 边框） */
   --tone-teal: #1a7268;
   --tone-teal-bg: #e3f1ed;

@@ -183,7 +183,7 @@ const selected = computed(
             <dd class="num">{{ selected.reservation.createdAt ?? '—' }}</dd>
           </dl>
 
-          <div v-if="selected.reservation.cancelReason || selected.reservation.reviewNote" class="note-box">
+          <div v-if="selected.reservation.cancelReason || selected.reservation.reviewNote" class="note-box entity-glass entity-accent tone-neutral">
             <strong>备注</strong>
             <p>{{ displayNote(selected.reservation.cancelReason || selected.reservation.reviewNote) }}</p>
           </div>

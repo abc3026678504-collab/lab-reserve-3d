@@ -157,7 +157,7 @@ async function onSubmit() {
       </div>
 
       <form class="repair-form" @submit.prevent="onSubmit">
-        <div class="info-bar" data-glass="card" v-glass-light role="note">
+        <div class="info-bar entity-glass entity-accent tone-info" role="note">
           <Info aria-hidden="true" />
           <span>提交报修后将生成待确认工单；仅在管理员核实故障并确认维修后，设备才会转为“维护中”。</span>
         </div>
@@ -299,7 +299,7 @@ async function onSubmit() {
 
           <p class="ticket-card__desc">{{ item.ticket.description }}</p><a v-for="url in item.ticket.attachments" :key="url" :href="url" target="_blank" rel="noopener"><img :src="url" width="96" alt="故障现场照片"></a>
 
-          <ol v-if="item.ticket.timeline?.length" class="timeline">
+          <ol v-if="item.ticket.timeline?.length" class="timeline entity-glass entity-accent tone-neutral">
             <li v-for="(step, idx) in item.ticket.timeline" :key="idx">
               <span class="timeline__dot" aria-hidden="true"></span>
               <div class="timeline__body">
@@ -402,7 +402,7 @@ async function onSubmit() {
   gap: 4px;
   width: 132px;
   height: 92px;
-  border: 1px dashed var(--c-border-strong);
+  border: 1px dashed var(--control-edge);
   border-radius: var(--r-sm);
   background: var(--c-surface-2);
   color: var(--c-text-2);
@@ -528,9 +528,8 @@ async function onSubmit() {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-left: 6px;
-  border-left: 1px solid var(--c-border);
-  margin-left: 4px;
+  padding: 10px 12px 10px 14px;
+  border-radius: var(--r-sm);
 }
 .timeline li {
   position: relative;

@@ -10,10 +10,10 @@
   gap: 6px;
   height: var(--control-h);
   padding: 0 14px;
-  border: 1px solid var(--c-border-strong);
+  border: 1px solid var(--control-edge);
   border-radius: var(--r-sm);
-  background: var(--c-surface);
-  color: var(--c-text);
+  background: var(--control-fill);
+  color: var(--control-ink);
   font-size: var(--fs-sm);
   font-weight: var(--fw-medium);
   white-space: nowrap;
@@ -24,7 +24,7 @@
     box-shadow var(--dur-fast) var(--ease);
 }
 .btn:hover {
-  background: var(--c-surface-3);
+  background: var(--control-hover);
 }
 .btn:active {
   background: var(--c-bg-sunken);
@@ -32,7 +32,10 @@
 .btn:disabled,
 .btn[aria-disabled='true'] {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 1;
+  background: var(--control-muted-fill);
+  color: var(--control-muted-ink);
+  border-color: #a7b2ab;
 }
 .btn svg {
   width: 16px;
@@ -53,13 +56,13 @@
   background: var(--c-primary-active);
 }
 .btn--primary:disabled:hover {
-  background: var(--c-primary);
+  background: var(--control-muted-fill);
 }
 
 .btn--ghost {
-  border-color: transparent;
-  background: transparent;
-  color: var(--c-text-2);
+  border-color: var(--control-edge);
+  background: #f2f5f2;
+  color: var(--control-ink);
 }
 .btn--ghost:hover {
   background: var(--c-surface-3);
@@ -67,11 +70,12 @@
 }
 
 .btn--danger {
-  color: var(--tone-red);
-  border-color: var(--tone-red-bd);
+  color: #842e26;
+  background: #f8e6e2;
+  border-color: #a56158;
 }
 .btn--danger:hover {
-  background: var(--tone-red-bg);
+  background: #f1cfc9;
 }
 
 .btn--sm {
@@ -225,8 +229,8 @@
   display: inline-flex;
   padding: 3px;
   gap: 2px;
-  background: var(--c-surface-3);
-  border: 1px solid var(--c-border);
+  background: var(--control-fill);
+  border: 1px solid var(--control-edge);
   border-radius: 8px;
 }
 .segmented__item {
@@ -246,12 +250,18 @@
     color var(--dur-fast) var(--ease);
 }
 .segmented__item:hover {
-  color: var(--c-text);
+  background: var(--control-hover);
+  color: var(--control-ink);
+}
+.segmented__item:disabled {
+  cursor: not-allowed;
+  color: var(--control-muted-ink);
+  background: var(--control-muted-fill);
 }
 .segmented__item[aria-pressed='true'],
 .segmented__item[aria-selected='true'] {
-  background: var(--c-surface);
-  color: var(--c-text);
+  background: var(--c-primary-active);
+  color: white;
   font-weight: var(--fw-medium);
   box-shadow: var(--shadow-1);
 }

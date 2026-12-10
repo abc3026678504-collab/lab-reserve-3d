@@ -52,26 +52,11 @@ async function submit() {
 </script>
 <template>
   <main class="entry">
-    <header class="mast">
-      <span class="wordmark">
-        <BrandMark :size="34" />
-        LabSpace
-      </span>
-    </header>
     <div class="spread">
       <section class="intro">
-        <h1>
-          实验室设备
-          <br />
-          预约与报修
-        </h1>
-        <form
-          class="panel login-form"
-          data-glass="card"
-          novalidate
-          @input="error = ''"
-          @submit.prevent="submit"
-        >
+        <header class="wordmark"><BrandMark :size="30" />LabSpace</header>
+        <h1>实验室设备<br />预约与报修</h1>
+        <form class="login-form" novalidate @input="error = ''" @submit.prevent="submit">
           <label>
             用户名
             <input class="input" v-model="username" required autocomplete="username" />
@@ -86,281 +71,150 @@ async function submit() {
               autocomplete="current-password"
             />
           </label>
-          <div v-if="error" class="field__error" role="alert">{{ error }}</div>
-          <button class="btn btn--primary" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
+          <div v-if="error" class="login-alert entity-glass entity-accent tone-error" role="alert">{{ error }}</div>
+          <button class="btn btn--primary login-submit" :disabled="busy">
+            {{ busy ? '登录中…' : '登录' }}
+          </button>
           <div class="quick">
             <button type="button" class="btn btn--sm" @click="fill('student')">填入学生演示账号</button>
             <button type="button" class="btn btn--sm" @click="fill('admin')">填入管理员演示账号</button>
           </div>
         </form>
       </section>
-      <div class="studio-mount">
-        <figure class="studio" data-glass="card" v-glass-light>
-          <div class="room-id" aria-hidden="true">A201</div>
+      <figure class="studio">
+        <div class="room-id" aria-hidden="true">A201</div>
+        <div class="model-stage">
           <img
             src="/a201-room.webp"
             width="1200"
             height="880"
             alt="A201 智能制造实验室的剖视模型，可见两排工作站和靠墙的加工设备"
           />
-          <figcaption data-glass="rim" v-glass-light>
-            <strong>智能制造实验室</strong>
-            <span>
-              <MapPin />
-              工程训练中心 · A201
-            </span>
-          </figcaption>
-        </figure>
-      </div>
+        </div>
+        <figcaption>
+          <strong>智能制造实验室</strong>
+          <span><MapPin aria-hidden="true" />工程训练中心 · A201</span>
+        </figcaption>
+      </figure>
     </div>
   </main>
 </template>
+
 <style scoped>
-.login-form {
-  display: grid;
-  gap: 14px;
-  max-width: 400px;
-  margin-top: 24px;
-  padding: 20px;
-}
-.login-form label {
-  display: grid;
-  gap: 6px;
-}
-.quick {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .entry {
-  max-width: 1480px;
   min-height: 100svh;
-  margin: auto;
-  padding: clamp(24px, 4vw, 60px) clamp(24px, 6vw, 96px) 24px;
-  display: flex;
-  flex-direction: column;
-}
-.mast,
-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  font: 600 21px/1.2 var(--font-sans);
-  letter-spacing: -0.035em;
-}
-.demo {
-  color: var(--c-text-2);
-  font-size: 13px;
-}
-.demo::before {
-  content: '';
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  background: var(--c-primary);
-  border-radius: 50%;
-  margin-right: 8px;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 5vw, 76px);
+  background: radial-gradient(ellipse at 22% 16%, #f9faf5 0%, transparent 62%), #dee6e1;
 }
 .spread {
-  flex: 1;
+  width: min(100%, 1184px);
   display: grid;
+  grid-template-columns: minmax(340px, .78fr) minmax(0, 1.22fr);
+  padding: 8px;
+  background: #fdfdf9;
+  border: 1px solid #aebeb4;
+  border-radius: 26px;
+  box-shadow: 0 26px 62px -28px #28453860, 0 3px 9px #40554a18;
+}
+.intro {
+  align-self: center;
+  padding: clamp(28px, 3.3vw, 52px);
+  color: #18352e;
+}
+.wordmark {
+  display: flex;
   align-items: center;
-  grid-template-columns: minmax(280px, 0.78fr) minmax(0, 1.25fr);
-  gap: clamp(28px, 5vw, 84px);
-  padding: 44px 0;
+  gap: 9px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.035em;
 }
 .intro h1 {
-  font-size: clamp(42px, 4.7vw, 76px);
-  letter-spacing: -0.055em;
-  line-height: 1.12;
+  margin: clamp(26px, 3.2vw, 48px) 0 28px;
+  font-size: clamp(36px, 3.3vw, 50px);
+  line-height: 1.2;
+  letter-spacing: .015em;
+}
+.login-form, .login-form label { display: grid; }
+.login-form { gap: 17px; }
+.login-form label {
+  gap: 7px;
   font-weight: 600;
+  color: #344a42;
 }
-.intro p {
-  margin: 22px 0 34px;
-  color: var(--c-text-2);
-  font-size: 16px;
-}
-.doors {
-  max-width: 380px;
-  padding: 0 18px;
-  border-radius: 20px;
-  background: white;
-  border: 1px solid var(--c-border);
-}
-.doors button {
-  background: transparent;
-  border: 0;
+.login-form .input {
   width: 100%;
-  padding: 17px 0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  text-align: left;
+  height: 43px;
+  background: #f5f7f3;
+  border-color: #94a69a;
+  font-weight: 400;
 }
-.doors button + button {
-  border-top: 1px solid var(--c-border);
-}
-.doors button > svg:first-child {
-  box-sizing: content-box;
-  width: 22px;
-  padding: 10px;
-  border-radius: 13px;
-  background: var(--c-primary-soft);
-  color: var(--c-primary);
-}
-.doors button > svg:last-child {
-  width: 18px;
-  margin-left: auto;
-  color: var(--c-text-3);
-  transition: transform var(--dur) var(--ease);
-}
-.doors button:hover > svg:last-child {
-  transform: translateX(3px);
-  color: var(--c-primary);
-}
-.doors strong,
-.doors small {
-  display: block;
-}
-.doors strong {
-  font-weight: 600;
-  font-size: 16px;
-}
-.doors small {
-  color: var(--c-text-2);
-  margin-top: 3px;
-}
+.login-form .input:focus { background: white; border-color: var(--c-primary); }
+.login-form .login-submit { height: 44px; font-size: 15px; }
+.login-alert { padding: 9px 12px; border-radius: 7px; color: #792e25; font-size: 13px; }
+.quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.quick .btn { min-height: 34px; padding-inline: 4px; }
 .studio {
-  position: relative;
   isolation: isolate;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  position: relative;
   overflow: hidden;
   margin: 0;
-  border-radius: 32px;
-  aspect-ratio: 1.18;
-  background-color: #dfebe6;
+  padding: clamp(24px, 2.8vw, 42px);
+  border-radius: 19px;
+  color: #f5faf3;
+  background-color: #214c44;
   background-image:
-    linear-gradient(110deg, #eef4f080, transparent), radial-gradient(#57786c45 0.8px, transparent 0.9px);
-  background-size:
-    auto,
-    18px 18px;
+    linear-gradient(#d9eede0c 1px, transparent 1px),
+    linear-gradient(90deg, #d9eede0c 1px, transparent 1px),
+    radial-gradient(ellipse at 48% 46%, #466c5c, #204c43 70%, #183e37);
+  background-size: 32px 32px, 32px 32px, auto;
 }
 .room-id {
-  position: absolute;
-  left: 6%;
-  top: 1%;
-  color: #58766c36;
-  font: 600 clamp(54px, 6vw, 98px) / 1.15 var(--font-sans);
-  letter-spacing: -0.07em;
+  align-self: start;
+  font: 500 clamp(28px, 3.2vw, 46px)/1 var(--font-mono);
+  letter-spacing: -.055em;
+  color: #dbebdb;
 }
-.studio img {
+.model-stage { min-height: 210px; position: relative; }
+.model-stage img {
+  display: block;
   position: absolute;
+  inset: 0;
   width: 100%;
-  height: 84%;
-  top: 6%;
+  height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 15px 15px #263d312e);
+  transform: translateY(4%);
+  filter: drop-shadow(0 14px 10px #092a2166);
 }
 figcaption {
-  position: absolute;
-  inset: auto 6% 5%;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  color: #293e36;
-}
-figcaption strong {
-  font-size: clamp(17px, 1.4vw, 23px);
-}
-figcaption span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-}
-figcaption svg {
-  width: 14px;
-  height: 14px;
-}
-footer {
-  border-top: 1px solid var(--c-border);
-  padding-top: 16px;
-  color: var(--c-text-3);
-  font-size: 12px;
   flex-wrap: wrap;
+  gap: 8px 14px;
+  border-top: 1px solid #a8c6b572;
+  padding-top: 18px;
 }
+figcaption strong { font-size: clamp(17px, 1.45vw, 22px); font-weight: 600; }
+figcaption span { display: inline-flex; align-items: center; gap: 5px; color: #d3e2d8; font-size: 12px; }
+figcaption svg { width: 15px; height: 15px; }
+
 @media (max-width: 760px) {
-  .spread {
-    grid-template-columns: 1fr;
-    gap: 28px;
-    padding: 32px 0;
-  }
-  .studio {
-    aspect-ratio: 1.55;
-  }
-  .doors {
-    max-width: none;
-  }
-  .intro h1 br {
-    display: none;
-  }
-  .intro h1 {
-    font-size: 36px;
-  }
-  .intro p {
-    margin: 12px 0 20px;
-  }
-  figcaption {
-    align-items: center;
-  }
+  .entry { padding: 16px; }
+  .spread { max-width: 520px; grid-template-columns: minmax(0, 1fr); border-radius: 20px; }
+  .intro { padding: 24px 20px 28px; }
+  .intro h1 { margin: 22px 0; font-size: clamp(26px, 6.7vw, 34px); }
+  .intro h1 br { display: none; }
+  .studio { padding: 18px 20px; border-radius: 13px; }
+  .model-stage { height: clamp(150px, 38vw, 200px); min-height: 0; }
+  .room-id { font-size: 24px; }
+  figcaption { padding-top: 10px; }
 }
-.studio {
-  background-color: #bad8ce;
-  background-image:
-    radial-gradient(ellipse at 86% 18%, #faf3d7cf, transparent 48%),
-    radial-gradient(ellipse at 4% 94%, #438881aa, transparent 62%),
-    radial-gradient(#54796d55 0.8px, transparent 0.9px);
-  background-size:
-    auto,
-    auto,
-    18px 18px;
-}
-.studio img {
-  top: 3%;
-  height: 87%;
-}
-figcaption {
-  inset: auto 4% 4%;
-  padding: 16px 20px;
-  border-radius: 18px;
-  align-items: center;
-}
-@media (max-width: 550px) {
-  figcaption {
-    padding: 9px 12px;
-    gap: 6px;
-  }
-  figcaption strong {
-    font-size: 15px;
-  }
-  figcaption span {
-    font-size: 10px;
-  }
-}
-.studio-mount {
-  padding: 10px;
-  border-radius: 36px;
-  background:
-    radial-gradient(ellipse at 85% 15%, #efe2bd, transparent 50%),
-    radial-gradient(ellipse at 10% 88%, #83b4a7, transparent 65%), #c5dbd5;
-}
-.studio-mount .studio {
-  border-radius: 28px;
+@media (max-width: 345px) {
+  .quick { grid-template-columns: 1fr; }
 }
 </style>

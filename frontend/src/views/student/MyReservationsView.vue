@@ -177,6 +177,7 @@ function resetFilters() {
           <tbody>
             <tr
               v-for="item in filtered"
+              class="entity-glass"
               :key="item.reservation.id"
               :class="{ 'is-selected': selected?.reservation.id === item.reservation.id }"
               @click="selectedId = item.reservation.id"
@@ -266,7 +267,7 @@ function resetFilters() {
             <dd class="num">{{ selected.reservation.createdAt ?? '—' }}</dd>
           </dl>
 
-          <div v-if="selected.reservation.cancelReason || selected.reservation.reviewNote" class="note-box">
+          <div v-if="selected.reservation.cancelReason || selected.reservation.reviewNote" class="note-box entity-glass entity-accent tone-neutral">
             <strong>审批 / 状态说明</strong>
             <p>{{ displayNote(selected.reservation.cancelReason || selected.reservation.reviewNote) }}</p>
           </div>

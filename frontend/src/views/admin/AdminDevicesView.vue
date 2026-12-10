@@ -177,7 +177,7 @@ onMounted(async () => {
             <StatusBadge :view="DEVICE_STATUS[selected.status]" />
           </div>
 
-          <div v-if="selected.statusNote" class="note-box" data-glass="card" v-glass-light>
+          <div v-if="selected.statusNote" class="note-box entity-glass entity-accent tone-warning">
             <strong>状态说明</strong>
             <p>{{ displayNote(selected.statusNote) }}</p>
           </div>

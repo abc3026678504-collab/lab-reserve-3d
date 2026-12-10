@@ -37,7 +37,7 @@ function matchesFilter(dev: Device): boolean {
 
 <template>
   <div class="plan">
-    <div v-if="fallbackReason" class="plan__banner" role="status">
+    <div v-if="fallbackReason" class="plan__banner entity-glass entity-accent tone-warning" role="status">
       <Info aria-hidden="true" />
       <span>{{ fallbackReason }}</span>
     </div>

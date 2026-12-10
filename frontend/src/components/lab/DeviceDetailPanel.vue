@@ -65,8 +65,8 @@ function slotEntry(slotId: string) {
         <!-- 维护或停用提示 -->
         <div
           v-if="device.status !== 'AVAILABLE'"
-          class="notice" data-glass="card" v-glass-light
-          :class="device.status === 'MAINTENANCE' ? 'notice--amber' : 'notice--gray'"
+          class="notice entity-glass entity-accent"
+          :class="device.status === 'MAINTENANCE' ? 'notice--amber tone-warning' : 'notice--gray tone-neutral'"
           role="note"
         >
           <TriangleExclamationPoint aria-hidden="true" />
@@ -93,10 +93,10 @@ function slotEntry(slotId: string) {
               v-for="ts in timeSlots"
               :key="ts.id"
               type="button"
-              class="slot-row" data-glass="card"
+              class="slot-row"
               :class="[
                 `is-${(slotEntry(ts.id)?.status ?? 'UNAVAILABLE').toLowerCase()}`,
-                { 'is-focus': ts.id === activeSlotId },
+                { 'entity-glass entity-accent': ts.id === activeSlotId },
               ]"
               :disabled="currentUser?.role!=='STUDENT' || slotEntry(ts.id)?.status !== 'AVAILABLE'"
               @click="emit('reserve', device, ts.id)"
@@ -304,12 +304,9 @@ function slotEntry(slotId: string) {
     border-color var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease);
 }
-.slot-row.is-focus {
-  box-shadow: inset 3px 0 0 var(--c-primary);
-}
 .slot-row.is-available {
-  border-color: var(--tone-teal-bd);
-  background: var(--c-primary-softer);
+  border-color: var(--control-edge);
+  background: var(--control-fill);
 }
 .slot-row.is-available:hover {
   border-color: var(--c-primary);

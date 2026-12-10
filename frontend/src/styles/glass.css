@@ -55,6 +55,22 @@
   box-shadow: inset 0 0 0 1px var(--c-primary), inset 0 1px 3px white;
 }
 
+/* On controls the glass highlights sit above a solid, legible button face. */
+:root button[data-glass][data-glass] {
+  background-color: var(--control-fill);
+  color: var(--control-ink);
+  border-color: var(--control-edge);
+}
+:root button[data-glass][data-glass]:hover:enabled {
+  background-color: var(--control-hover);
+  border-color: var(--c-primary-active);
+}
+:root button[data-glass]:is(.is-selected, [aria-checked="true"]) {
+  background-color: #b8dacb;
+  border-color: var(--c-primary-active);
+  box-shadow: inset 0 0 0 1px var(--c-primary-active);
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root [data-glass][data-glass] {
     background: var(--c-surface);
@@ -67,32 +83,58 @@
   [data-glass="rim"]::after { display: none; }
 }
 
-/* Keep the wash continuous across a row; text and status badges paint above it. */
-.entity-glass,
-.data-table tbody tr.entity-glass {
-  background-image: var(--entity-wash, none);
+/* Entity rows and notices use the same full-width tint and light. */
+.entity-glass {
+  --entity-edge: #267966;
+  --entity-tint: #7acdb6;
 }
-.entity-glass:is(.is-selected, [aria-pressed="true"]),
-.data-table tbody tr.entity-glass.is-selected {
-  --entity-wash: linear-gradient(110deg, rgb(122 205 182 / 54%), rgb(171 221 207 / 48%) 55%, rgb(142 209 193 / 46%));
-  background-color: rgb(243 251 247 / 84%);
+.entity-glass.tone-warning { --entity-edge: var(--tone-amber); --entity-tint: #e5b25d; }
+.entity-glass.tone-info { --entity-edge: var(--tone-blue); --entity-tint: #91b8de; }
+.entity-glass.tone-neutral { --entity-edge: var(--tone-gray); --entity-tint: #b0bbb9; }
+.entity-glass.tone-error { --entity-edge: var(--tone-red); --entity-tint: #df9a89; }
+.entity-accent { --entity-light: var(--entity-tint); }
+:root .entity-accent.tone-warning { color: #69440e; }
+:root .entity-accent.tone-info { color: #244b72; }
+
+:root .entity-glass:is(.is-selected, [aria-pressed="true"], .entity-accent) {
+  background-color: rgb(243 251 247 / 90%);
+  background-image: linear-gradient(110deg,
+    color-mix(in srgb, var(--entity-tint) 54%, transparent),
+    color-mix(in srgb, var(--entity-tint) 34%, transparent) 55%,
+    color-mix(in srgb, var(--entity-tint) 44%, transparent));
   backdrop-filter: blur(5px) saturate(120%);
-  box-shadow: inset 3px 0 #267966, inset 0 1px rgb(255 255 255 / 68%);
+  box-shadow: inset 3px 0 var(--entity-edge), inset 0 1px rgb(255 255 255 / 68%);
+}
+:root .entity-accent {
+  border-color: color-mix(in srgb, var(--entity-edge) 34%, white);
 }
 .entity-glass:focus-visible {
   outline: 2px solid var(--c-primary);
   outline-offset: -2px;
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .entity-glass,
-  .data-table tbody tr.entity-glass {
-    background-image: none;
-    backdrop-filter: none;
+.entity-cursor-light { display: none; }
+@media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body:has(.entity-glass:hover, .scene-canvas:hover) .entity-cursor-light:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: -46px auto auto -46px;
+    width: 92px;
+    height: 92px;
+    pointer-events: none;
+    z-index: calc(var(--z-toast) + 1);
+    border-radius: 50%;
+    background: radial-gradient(circle closest-side,
+      color-mix(in srgb, var(--light-color) 43%, transparent),
+      color-mix(in srgb, var(--light-color) 26%, transparent) 32%,
+      color-mix(in srgb, var(--light-color) 10%, transparent) 62%, transparent);
   }
-  .entity-glass:is(.is-selected, [aria-pressed="true"]),
-  .data-table tbody tr.entity-glass.is-selected {
-    background-color: var(--c-primary-soft);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root .entity-glass:is(.is-selected, [aria-pressed="true"], .entity-accent) {
+    background: color-mix(in srgb, var(--entity-tint) 22%, white);
+    backdrop-filter: none;
     outline: 2px solid currentColor;
     outline-offset: -2px;
   }
+  .entity-cursor-light { visibility: hidden; }
 }

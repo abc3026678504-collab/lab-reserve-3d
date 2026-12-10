@@ -437,7 +437,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 右下角极简操作提示 -->
-    <div class="scene-hint">
+    <div class="scene-hint entity-glass entity-accent">
       <MousePointerClick aria-hidden="true" />
       <span>拖拽旋转 · 滚轮缩放 · 点击设备查看详情</span>
     </div>

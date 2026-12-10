@@ -417,6 +417,7 @@ function statusDotColor(dev: Device): string {
   font-size: 11px;
   color: var(--c-text-3);
 }
+.room-tabs [aria-selected='true'] .lab-room { color: inherit; }
 .inline-field {
   position: relative;
   display: inline-flex;
@@ -574,10 +575,10 @@ function statusDotColor(dev: Device): string {
 @media(max-width:1080px){.stage{flex:none;height:clamp(320px,55vw,530px);min-height:0}.stage-col,.space-grid,.space-bar__group{min-width:0}.space-grid{flex:none}.stage-legend{bottom:8px;gap:4px 8px}.space-bar__filters{gap:6px}.space-bar .segmented__item{padding:0 8px}}
 @media(max-width:600px){.lab-room{display:none}.stage-meta{top:10px;left:12px}.stage-meta strong{font-size:15px}.stage-meta span{font-size:10px}.space-bar__group .segmented{max-width:100%}}
 .view-lens {position:absolute;right:14px;top:14px;display:grid;grid-template-columns:repeat(2,60px);padding:4px;border-radius:99px;gap:0;isolation:isolate}
-.view-lens::before {content:'';position:absolute;inset:4px auto 4px 4px;width:60px;background:rgba(255,255,255,.86);border-radius:inherit;box-shadow:inset 0 1px 1px white,0 1px 4px #364b4838;transition:transform var(--dur-slow) var(--ease)}
+.view-lens::before {content:'';position:absolute;inset:4px auto 4px 4px;width:60px;background:var(--c-primary-active);border-radius:inherit;box-shadow:inset 0 1px 1px white,0 1px 4px #364b4838;transition:transform var(--dur-slow) var(--ease)}
 .view-lens[data-plan="true"]::before{transform:translateX(100%)}
 .view-lens .segmented__item{z-index:1;justify-content:center;background:transparent;box-shadow:none;border-radius:99px;padding:0}
-.view-lens .segmented__item[aria-pressed="true"]{background:transparent;box-shadow:none}
+.view-lens .segmented__item[aria-pressed="true"]{color:white;background:transparent;box-shadow:none}
 @media(max-width:600px){.view-lens{top:8px;right:8px;grid-template-columns:repeat(2,46px)}.view-lens::before{width:46px}.view-lens .segmented__item svg{display:none}}
 .stage-meta{padding:9px 14px;border-radius:15px}
 .quick-chip.is-selected .quick-chip__code{color:var(--c-primary-active)}

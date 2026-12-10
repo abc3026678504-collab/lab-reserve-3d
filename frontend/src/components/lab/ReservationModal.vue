@@ -177,7 +177,7 @@ async function onSubmit() {
               v-for="ts in timeSlots"
               :key="ts.id"
               type="button"
-              class="slot-card" data-glass="card" v-glass-light
+              class="slot-card"
               :class="[
                 `is-${(slotMeta(ts.id)?.status ?? 'UNAVAILABLE').toLowerCase()}`,
                 { 'is-selected': selectedSlotIds.includes(ts.id) },
@@ -225,7 +225,7 @@ async function onSubmit() {
       </div>
 
       <!-- 右侧预约摘要 -->
-      <aside class="booking-summary">
+      <aside class="booking-summary entity-glass entity-accent tone-neutral">
         <div class="summary-device">
           <span class="mono summary-device__code">{{ device.code }}</span>
           <h3>{{ device.name }}</h3>
@@ -298,28 +298,28 @@ async function onSubmit() {
   align-items: center;
   gap: 2px;
   padding: 8px 4px;
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--control-edge);
   border-radius: var(--r-sm);
-  background: var(--c-surface);
+  background: var(--control-fill);
   transition:
     border-color var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease);
 }
 .date-pill:hover {
-  border-color: var(--c-border-strong);
-  background: var(--c-surface-2);
+  border-color: var(--c-primary-active);
+  background: var(--control-hover);
 }
 .date-pill[aria-checked='true'] {
   border-color: var(--c-primary);
-  background: var(--c-primary-soft);
-  color: var(--c-primary-active);
+  background: var(--c-primary-active);
+  color: white;
 }
 .date-pill__wk {
   font-size: 11px;
   color: var(--c-text-3);
 }
 .date-pill[aria-checked='true'] .date-pill__wk {
-  color: var(--c-primary);
+  color: white;
 }
 .date-pill__md {
   font-size: var(--fs-xs);
@@ -351,9 +351,10 @@ async function onSubmit() {
     background-color var(--dur-fast) var(--ease);
 }
 .slot-card.is-available {
-  border-color: var(--tone-teal-bd);
+  border-color: var(--control-edge);
+  background: var(--control-fill);
 }
-.slot-card.is-available:hover {
+.slot-card.is-available:not(.is-selected):hover {
   border-color: var(--c-primary);
   background: var(--c-primary-softer);
 }
@@ -454,8 +455,8 @@ async function onSubmit() {
   margin: 0 4px 4px 0;
   padding: 2px 7px;
   border-radius: var(--r-sm);
-  background: var(--c-primary-soft);
-  color: var(--c-primary-active);
+  background: var(--c-primary-active);
+  color: white;
   font-size: var(--fs-xs);
   font-weight: var(--fw-medium);
 }
@@ -494,7 +495,7 @@ async function onSubmit() {
     border-top: 1px solid var(--c-border);
   }
 }
-.slot-card.is-selected .slot-card__state, .slot-card.is-available .slot-card__state{color:var(--c-primary-active)}
+.slot-card.is-available:not(.is-selected) .slot-card__state { color: var(--c-primary-active); }
 .slot-card.is-reserved .slot-card__state{color:var(--tone-blue)}
 .slot-card.is-in_use .slot-card__state{color:var(--tone-violet)}
 .slot-card.is-unavailable .slot-card__state{color:var(--c-text-3)}

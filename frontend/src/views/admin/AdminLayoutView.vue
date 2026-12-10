@@ -327,7 +327,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
           </div>
           <label class="snap"><input v-model="snap" type="checkbox" />吸附网格 · 0.25 m</label>
         </div>
-        <div class="inspector">
+        <div class="inspector entity-glass entity-accent"
+          :class="{ 'tone-warning': notice || error }">
           <template v-if="pending && active">
             <div class="selection">
               <strong>{{ pending.name || '设备' }}</strong>
@@ -569,16 +570,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
 .tabs button {
   appearance: none;
   cursor: pointer;
-  background: transparent;
-  border: 0;
-  padding: 7px 4px;
-  border-bottom: 2px solid transparent;
+  background: var(--control-fill);
+  color: var(--control-ink);
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  padding: 6px 8px;
   font-size: 13px;
 }
 .tabs button[aria-pressed='true'] {
   font-weight: 600;
-  border-color: var(--c-primary);
-  color: var(--c-primary-active);
+  border-color: var(--c-primary-active);
+  background: var(--c-primary-active);
+  color: white;
 }
 .tile-grid {
   display: grid;
@@ -594,8 +597,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
   justify-items: center;
   align-content: center;
   gap: 3px;
-  background-color: var(--c-surface-2);
-  border: 1px solid var(--c-border);
+  background-color: var(--control-fill);
+  border: 1px solid var(--control-edge);
   border-radius: 9px;
 }
 .tile:hover,

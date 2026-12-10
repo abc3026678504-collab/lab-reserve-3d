@@ -8,7 +8,7 @@ const { toasts, dismiss } = useToast()
 <template>
   <div class="toast-host" aria-live="polite" aria-atomic="false">
     <TransitionGroup name="toast">
-      <div v-for="t in toasts" :key="t.id" class="toast" :class="`toast--${t.kind}`" role="status">
+      <div v-for="t in toasts" :key="t.id" class="toast entity-glass entity-accent" :class="`toast--${t.kind}`" role="status">
         <span class="toast__icon">
           <Info />
         </span>
@@ -48,10 +48,11 @@ const { toasts, dismiss } = useToast()
   pointer-events: auto;
 }
 .toast--info {
-  border-left: 3px solid var(--c-primary);
+  --entity-edge: var(--c-primary);
 }
 .toast--warning {
-  border-left: 3px solid var(--tone-amber);
+  --entity-edge: var(--tone-amber);
+  --entity-tint: #e5b25d;
 }
 .toast__icon {
   display: grid;
@@ -89,9 +90,9 @@ const { toasts, dismiss } = useToast()
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 0;
+  border: 1px solid var(--control-edge);
   border-radius: 6px;
-  background: transparent;
+  background: #f8faf8;
   color: var(--c-text-3);
 }
 .toast__close:hover {
