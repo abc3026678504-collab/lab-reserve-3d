@@ -49,7 +49,7 @@ SOURCE backend/src/main/resources/db/subject_labs.sql
 
 ### IDE 按 F5 启动
 
-1. 安装 JDK 8、Node.js、MySQL 8。令 `JAVA_HOME` 指向 JDK 8，在打开 IDE 的终端用 `backend\mvnw.cmd -v` 确认输出为 Java 1.8。仓库附 Maven 3.9.9 启动脚本，首次运行需要联网下载并校验 Maven 和项目依赖。
+1. 安装 JDK 8、Node.js、MySQL 8。令 `JAVA_HOME` 指向 JDK 8，在打开 IDE 的终端用 `backend\mvnw.cmd -v` 确认输出为 Java 1.8。仓库附 Maven 3.8.8 启动脚本，首次运行需要联网下载并校验 Maven 和项目依赖。
 2. 在根目录执行 `npm.cmd --prefix frontend ci`，再用 Trae 或 VS Code 打开包含 `.vscode` 的项目根目录。
 3. 在“运行和调试”选择“一键启动前后端”，按 **F5**。点击顶部的 MySQL 密码输入框，输入并回车。IDE 通过后端进程的 `DB_PASSWORD` 环境变量传入凭据。两个单独启动项也可以分别运行。
 4. 等待后端终端出现 `Started LabReserveApplication`，打开前端终端显示的 Local 地址，通常为 `http://localhost:5173`。点击停止可结束组合启动。上述流程使用 IDE 内置 JavaScript 调试终端执行 Maven 和 Vite，Java 源码断点调试需另配 Java 调试器。

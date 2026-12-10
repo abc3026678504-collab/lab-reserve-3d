@@ -35,17 +35,19 @@ const laboratories = ref<Laboratory[]>([])
 const timeSlots = ref<TimeSlot[]>([])
 const bookingDates = ref<string[]>([])
 
-const activeLabId = ref('')
+const activeLab = computed(() =>
+  laboratories.value.find((lab) => lab.id === route.query.labId) ?? laboratories.value[0] ?? null,
+)
+const activeLabId = computed(() => activeLab.value?.id)
 const selectedDate = ref('')
 const activeSlotId = ref('')
 const activeCategory = ref<string>('ALL')
-const viewMode = ref<'3d' | 'plan'>(route.query.view === 'plan' ? 'plan' : '3d')
 const webglError = ref<string | null>(null)
+const viewMode = computed(() => webglError.value || route.query.view === 'plan' ? 'plan' : '3d')
 
 const layout = ref<LabLayout | null>(null)
 const devices = ref<Device[]>([])
 const occupancy = ref<Record<string, SlotStatus>>({})
-const selectedDeviceId = ref<string | null>(null)
 const availability = ref<DeviceAvailability | null>(null)
 const availabilityLoading = ref(false)
 const loadingLab = ref(true)
@@ -56,8 +58,24 @@ const availabilityError = ref('')
 const bookingOpen = ref(false)
 const bookingInitialSlotId = ref<string | undefined>(undefined)
 
-const activeLab = computed(() => laboratories.value.find((l) => l.id === activeLabId.value) ?? null)
-const selectedDevice = computed(() => devices.value.find((d) => d.id === selectedDeviceId.value) ?? null)
+const selectedDevice = computed(() =>
+  devices.value.find((device) => device.id === route.query.deviceId) ?? devices.value[0] ?? null,
+)
+const selectedDeviceId = computed(() => selectedDevice.value?.id ?? null)
+
+function selectLab(id: string) {
+  if (id === activeLabId.value) return
+  void router.push({ name: 'lab', query: { ...route.query, labId: id, deviceId: undefined }, hash: route.hash })
+}
+
+function selectDevice(id: string) {
+  if (id === route.query.deviceId) return
+  void router.replace({ name: 'lab', query: { ...route.query, labId: activeLabId.value, deviceId: id }, hash: route.hash })
+}
+
+function setView(view: 'plan' | '3d') {
+  void router.replace({ name: 'lab', query: { ...route.query, view }, hash: route.hash })
+}
 
 const categories = computed(() => {
   const set = new Set(devices.value.map((d) => d.category))
@@ -71,20 +89,20 @@ const filteredDevices = computed(() =>
 )
 
 let labRequest = 0
-async function loadLab(labId: string, preferredDeviceId?: string) {
+async function loadLab(labId: string) {
   const request = ++labRequest
   loadingLab.value = true
   roomError.value = ''
   devices.value = []
   layout.value = null
-  selectedDeviceId.value = null
+  activeCategory.value = 'ALL'
+  occupancy.value = {}
+  bookingOpen.value = false
   try {
     const [lay, devs] = await Promise.all([getLabLayout(labId), listPlacedDevices(labId)])
     if (request !== labRequest) return
     layout.value = lay
     devices.value = devs
-    activeCategory.value = 'ALL'
-    selectedDeviceId.value = devs.find((d) => d.id === preferredDeviceId)?.id ?? devs[0]?.id ?? null
     await refreshOccupancy()
   } catch (cause) {
     if (request === labRequest) roomError.value = readableError(cause)
@@ -97,6 +115,7 @@ async function refreshOccupancy() {
   const lab = activeLabId.value,
     date = selectedDate.value,
     slot = activeSlotId.value
+  if (!lab) return
   const isCurrent = () =>
     lab === activeLabId.value && date === selectedDate.value && slot === activeSlotId.value
   try {
@@ -125,10 +144,8 @@ async function refreshAvailability() {
   }
 }
 
-let initialRoomLoaded = false
 async function initialize() {
   loadingLab.value = true
-  initialRoomLoaded = false
   roomError.value = ''
   try {
     const [labs, slots, booking] = await Promise.all([
@@ -144,37 +161,34 @@ async function initialize() {
     selectedDate.value = booking.dates[0]
     const time = booking.serverTime.slice(11, 16)
     activeSlotId.value = (slots.find((slot) => slot.endTime > time) ?? slots[0]).id
-    activeLabId.value = (labs.find((lab) => lab.id === route.query.labId) ?? labs[0]).id
-    laboratories.value = labs
     timeSlots.value = slots
-    initialRoomLoaded = true
-    await loadLab(
-      activeLabId.value,
-      typeof route.query.deviceId === 'string' ? route.query.deviceId : undefined,
-    )
+    laboratories.value = labs
   } catch (cause) {
     roomError.value = readableError(cause)
   } finally {
-    loadingLab.value = false
+    if (!activeLabId.value) loadingLab.value = false
   }
 }
 onMounted(initialize)
 
-watch(activeCategory, () => {
-  if (!filteredDevices.value.some((d) => d.id === selectedDeviceId.value)) {
-    selectedDeviceId.value = filteredDevices.value[0]?.id ?? null
+function changeCategory(category: string) {
+  activeCategory.value = category
+  const visible = filteredDevices.value
+  if (visible.length && !visible.some((device) => device.id === selectedDeviceId.value)) {
+    selectDevice(visible[0].id)
+  }
+}
+watch(selectedDevice, (device) => {
+  if (device && activeCategory.value !== 'ALL' && device.category !== activeCategory.value) {
+    activeCategory.value = 'ALL'
   }
 })
-watch(
-  activeLabId,
-  (id) => {
-    if (initialRoomLoaded) loadLab(id)
-  },
-  { flush: 'sync' },
-)
+watch(activeLabId, (id) => {
+  if (id && route.name === 'lab') void loadLab(id)
+}, { flush: 'sync' })
 
 watch([selectedDate, activeSlotId], () => {
-  if (initialRoomLoaded && layout.value) refreshOccupancy()
+  if (layout.value) refreshOccupancy()
 })
 
 watch([selectedDeviceId, selectedDate], () => {
@@ -183,11 +197,11 @@ watch([selectedDeviceId, selectedDate], () => {
 
 function onWebglFailed(reason: string) {
   webglError.value = reason
-  viewMode.value = 'plan'
+  setView('plan')
 }
 
 function openBooking(device: Device, initialSlotId?: string) {
-  selectedDeviceId.value = device.id
+  if (selectedDeviceId.value !== device.id) selectDevice(device.id)
   bookingInitialSlotId.value = initialSlotId
   bookingOpen.value = true
 }
@@ -214,7 +228,7 @@ function statusDotColor(dev: Device): string {
             role="tab"
             class="segmented__item"
             :aria-selected="lab.id === activeLabId"
-            @click="activeLabId = lab.id"
+            @click="selectLab(lab.id)"
           >
             {{ lab.name }}
             <span class="mono lab-room">{{ lab.room }}</span>
@@ -246,7 +260,7 @@ function statusDotColor(dev: Device): string {
         <label class="inline-field">
           <ListFilter aria-hidden="true" />
           <span class="sr-only">设备类型</span>
-          <select v-model="activeCategory" class="select select--compact" aria-label="筛选设备类型">
+          <select :value="activeCategory" @change="changeCategory(($event.target as HTMLSelectElement).value)" class="select select--compact" aria-label="筛选设备类型">
             <option value="ALL">全部类型（{{ devices.length }}）</option>
             <option v-for="cat in categories.slice(1)" :key="cat" :value="cat">{{ cat }}</option>
           </select>
@@ -260,7 +274,7 @@ function statusDotColor(dev: Device): string {
     <div class="space-grid">
       <div class="stage-col">
         <div class="stage panel">
-          <div v-if="roomError" class="panel__body" role="alert">{{ roomError }} <button class="btn" @click="initialRoomLoaded ? loadLab(activeLabId) : initialize()">重新加载实验室</button></div>
+          <div v-if="roomError" class="panel__body" role="alert">{{ roomError }} <button class="btn" @click="activeLabId ? loadLab(activeLabId) : initialize()">重新加载实验室</button></div>
           <div v-else-if="loadingLab || !layout" class="stage__loading" aria-busy="true">
             <div class="skeleton" style="width: 100%; height: 100%"></div>
           </div>
@@ -273,7 +287,7 @@ function statusDotColor(dev: Device): string {
               :occupancy="occupancy"
               :selected-id="selectedDeviceId"
               :active-category="activeCategory"
-              @select="selectedDeviceId = $event"
+              @select="selectDevice($event)"
               @webgl-failed="onWebglFailed"
             />
             <LabPlanFallback
@@ -284,7 +298,7 @@ function statusDotColor(dev: Device): string {
               :selected-id="selectedDeviceId"
               :active-category="activeCategory"
               :fallback-reason="webglError"
-              @select="selectedDeviceId = $event"
+              @select="selectDevice($event)"
             />
 
             <div class="segmented view-lens" data-glass="rim" v-glass-light :data-plan="viewMode === 'plan'" role="group" aria-label="切换空间视图">
@@ -294,7 +308,7 @@ function statusDotColor(dev: Device): string {
             :aria-pressed="viewMode === '3d'"
             :disabled="!!webglError"
             :title="webglError ?? '三维空间视角'"
-            @click="viewMode = '3d'"
+            @click="setView('3d')"
           >
             <Box aria-hidden="true" />3D
           </button>
@@ -302,7 +316,7 @@ function statusDotColor(dev: Device): string {
             type="button"
             class="segmented__item"
             :aria-pressed="viewMode === 'plan'"
-            @click="viewMode = 'plan'"
+            @click="setView('plan')"
           >
             <Grid2x2 aria-hidden="true" />平面
           </button>
@@ -332,7 +346,7 @@ function statusDotColor(dev: Device): string {
               type="button"
               class="quick-chip" data-glass="card" v-glass-light
               :class="{ 'is-selected': dev.id === selectedDeviceId }"
-              @click="selectedDeviceId = dev.id"
+              @click="selectDevice(dev.id)"
             >
               <i class="legend-dot" :style="{ background: statusDotColor(dev) }"></i>
               <span class="quick-chip__name">{{ dev.name }}</span>
