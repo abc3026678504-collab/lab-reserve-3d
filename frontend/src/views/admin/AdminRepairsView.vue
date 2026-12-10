@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { useWorkflowTabs } from '@/composables/useWorkflowTabs'
 import { usePage } from '@/composables/usePage'
 import PageControls from '@/components/common/PageControls.vue'
 import HandlingDialog from '@/components/common/HandlingDialog.vue'
@@ -20,24 +20,22 @@ import {
   TriangleExclamationPoint,
   Wrench,
 } from '@lucide/vue'
-import type { RepairStatus } from '@/types/domain'
 import { REPAIR_SEVERITY, REPAIR_STATUS } from '@/constants/status'
 import { listRepairs } from '@/services'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 
-const statusFilter = ref<'ALL' | RepairStatus>('ALL')
-const record = useRoute().query.record
-const query = ref(typeof record === 'string' ? record : '')
 const selectedId = ref<string | null>(null)
 
-const STATUS_TABS: { key: 'ALL' | RepairStatus; label: string }[] = [
-  { key: 'ALL', label: '全部' },
-  { key: 'OPEN', label: '待确认' },
-  { key: 'IN_PROGRESS', label: '维修中' },
-  { key: 'RESOLVED', label: '已修复' },
-  { key: 'CLOSED', label: '已关闭' },
-]
+const STATUS_TABS = [
+  { key: 'ALL', label: '全部', statuses: '' },
+  { key: 'ACTIVE', label: '待处理', statuses: 'OPEN,IN_PROGRESS' },
+  { key: 'OPEN', label: '待确认', statuses: 'OPEN' },
+  { key: 'IN_PROGRESS', label: '维修中', statuses: 'IN_PROGRESS' },
+  { key: 'RESOLVED', label: '已修复', statuses: 'RESOLVED' },
+  { key: 'CLOSED', label: '已关闭', statuses: 'CLOSED' },
+] as const
+const { tab: statusFilter, query } = useWorkflowTabs(STATUS_TABS, 'ALL')
 
 const {
   records: filtered,
@@ -53,7 +51,7 @@ const {
       page,
       size: 8,
       keyword: query.value.trim(),
-      status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
+      statuses: STATUS_TABS.find((item) => item.key === statusFilter.value)?.statuses,
     }),
   [query, statusFilter],
 )

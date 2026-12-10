@@ -206,6 +206,12 @@ function openBooking(device: Device, initialSlotId?: string) {
   bookingOpen.value = true
 }
 
+function closeBooking() {
+  bookingOpen.value = false
+  void refreshAvailability()
+  void refreshOccupancy()
+}
+
 function goRepair(device: Device) {
   router.push({ path: '/my/repairs', query: { deviceId: device.id } })
 }
@@ -378,8 +384,7 @@ function statusDotColor(dev: Device): string {
       :initial-date="selectedDate"
       :initial-slot-id="bookingInitialSlotId"
       :booking-dates="bookingDates"
-      @saved="refreshAvailability();refreshOccupancy()"
-      @close="bookingOpen = false"
+      @close="closeBooking"
     />
   </div>
 </template>

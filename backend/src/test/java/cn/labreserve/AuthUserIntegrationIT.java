@@ -49,6 +49,24 @@ class AuthUserIntegrationIT {
                 .put("affiliation", "食品质量研究室").put("role", "STUDENT");
     }
 
+    @Test void dashboardLinksFilterRecordsByTheCorrectStatusType() throws Exception {
+        String admin = login("admin", DEMO_PASSWORD);
+        JsonNode repairs = request(get("/api/admin/repairs").param("statuses", "OPEN,IN_PROGRESS")
+                .param("size", "1"), admin, null, 200).get("data");
+        int active = jdbc.queryForObject("SELECT COUNT(*) FROM repair_ticket WHERE status IN ('OPEN','IN_PROGRESS')", Integer.class);
+        assertEquals(active, repairs.get("total").asInt());
+        assertEquals(1, repairs.get("records").size());
+        JsonNode bookings = request(get("/api/admin/reservations").param("statuses", "IN_USE"), admin, null, 200).get("data");
+        assertEquals(jdbc.queryForObject("SELECT COUNT(*) FROM reservation WHERE status='IN_USE'", Integer.class).intValue(),
+                bookings.get("total").asInt());
+        jdbc.update("UPDATE reservation SET booking_date=CURRENT_DATE - INTERVAL 1 DAY,status='IN_USE' WHERE id='r-1001'");
+        JsonNode current = request(get("/api/admin/reservations").param("inUseNow", "true"), admin, null, 200).get("data");
+        int dashboardCount = request(get("/api/admin/dashboard/summary"), admin, null, 200).at("/data/inUseNow").asInt();
+        assertEquals(dashboardCount, current.get("total").asInt());
+        for (JsonNode row : current.get("records")) assertNotEquals("r-1001", row.get("id").asText());
+        request(get("/api/admin/repairs").param("statuses", "APPROVED"), admin, null, 400);
+    }
+
     @Test void loginRotationExpiryAndLogoutRejectOldSessions() throws Exception {
         request(post("/api/auth/login"), null, credentials("student", "wrong-pass"), 401);
         String first = login("student", DEMO_PASSWORD);

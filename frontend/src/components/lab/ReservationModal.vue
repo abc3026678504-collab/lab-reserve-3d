@@ -19,7 +19,7 @@ const props = defineProps<{
   initialSlotId?: string
 }>()
 
-const emit = defineEmits<{ close: []; saved: [] }>()
+const emit = defineEmits<{ close: [] }>()
 
 const toast = useToast()
 
@@ -121,7 +121,6 @@ async function onSubmit() {
       purpose: purpose.value.trim(),
     })
     toast.show({ kind: 'info', title: '预约已提交', message: '可在我的预约中查看审批进度。' })
-    emit('saved')
     emit('close')
   } catch (e) {
     validationError.value = readableError(e)

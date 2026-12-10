@@ -12,6 +12,7 @@ import java.util.*;
 public class DashboardService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final WorkflowRecords records;
 
     @Data public static class Lab {
         private String laboratoryId;
@@ -68,9 +69,7 @@ public class DashboardService {
             lab.status.forEach((key,value)->counts.merge(key,value,Integer::sum));
         }
         int pending=jdbc.queryForObject("SELECT COUNT(*) FROM reservation WHERE status='PENDING'",Integer.class);
-        int inUse=jdbc.queryForObject("SELECT COUNT(*) FROM reservation r JOIN time_slot s ON r.slot_id=s.id" +
-                " WHERE r.status='IN_USE' AND r.booking_date=? AND COALESCE(r.checked_in_at,TIMESTAMP(r.booking_date,s.start_time))<=?" +
-                " AND TIMESTAMP(r.booking_date,s.end_time)>?",Integer.class,today,now,now);
+        int inUse=records.countInUseNow(now);
         Repairs repairs=jdbc.queryForObject("SELECT COUNT(CASE WHEN status='OPEN' THEN 1 END)," +
                 "COUNT(CASE WHEN status='IN_PROGRESS' THEN 1 END) FROM repair_ticket",(rs,i)->new Repairs(rs.getInt(1),rs.getInt(2)));
         return new Summary(today,new Utilization(reserved,capacity,capacity==0 ? 0d : (double)reserved/capacity),

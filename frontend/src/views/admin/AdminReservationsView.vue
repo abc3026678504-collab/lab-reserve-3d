@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { useWorkflowTabs } from '@/composables/useWorkflowTabs'
 import { usePage } from '@/composables/usePage'
 import PageControls from '@/components/common/PageControls.vue'
 import HandlingDialog from '@/components/common/HandlingDialog.vue'
@@ -18,11 +18,6 @@ import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { formatDateLabel } from '@/utils/date'
 
-type TabKey = 'ALL' | 'PENDING' | 'APPROVED' | 'IN_USE' | 'COMPLETED' | 'OTHER'
-
-const record = useRoute().query.record
-const tab = ref<TabKey>(record ? 'ALL' : 'PENDING')
-const query = ref(typeof record === 'string' ? record : '')
 const selectedId = ref<string | null>(null)
 
 const TABS = [
@@ -33,6 +28,7 @@ const TABS = [
   { key: 'COMPLETED', label: '已完成', statuses: 'COMPLETED' },
   { key: 'OTHER', label: '取消/拒绝/过期', statuses: 'CANCELLED,REJECTED,EXPIRED' },
 ] as const
+const { tab, query } = useWorkflowTabs(TABS, 'PENDING')
 
 const {
   records: filtered,
@@ -49,6 +45,7 @@ const {
       size: 8,
       keyword: query.value.trim(),
       statuses: TABS.find((item) => item.key === tab.value)?.statuses,
+      inUseNow: tab.value === 'IN_USE' ? true : undefined,
     }),
   [query, tab],
 )

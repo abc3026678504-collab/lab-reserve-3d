@@ -120,7 +120,7 @@ export interface Page<T> {
   pages: number
   current: number
 }
-export function params(values: Record<string, string | number | undefined>) {
+export function params(values: Record<string, string | number | boolean | undefined>) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(values))
     if (value !== undefined && value !== '') query.set(key, String(value))

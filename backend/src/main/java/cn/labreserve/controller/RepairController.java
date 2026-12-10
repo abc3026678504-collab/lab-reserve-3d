@@ -32,11 +32,11 @@ public class RepairController {
 
     @GetMapping("/my/repairs") @RequireRole(Role.STUDENT)
     public R<Page<Map<String,Object>>> mine(@RequestAttribute(AuthInterceptor.CURRENT_USER) SysUser user,
-            @RequestParam(required=false) TicketStatus status,@Valid Listing options) {
+            @RequestParam(required=false) TicketStatus status,@Valid TicketListing options) {
         return R.ok(records.page(true,user.getId(),status,options));
     }
     @GetMapping("/admin/repairs") @RequireRole(Role.ADMIN)
-    public R<Page<Map<String,Object>>> list(@RequestParam(required=false) TicketStatus status,@Valid Listing options) {
+    public R<Page<Map<String,Object>>> list(@RequestParam(required=false) TicketStatus status,@Valid TicketListing options) {
         return R.ok(records.page(true,null,status,options));
     }
     @PostMapping("/admin/repairs/{id}/confirm") @RequireRole(Role.ADMIN)

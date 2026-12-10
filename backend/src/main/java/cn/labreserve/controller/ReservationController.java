@@ -24,12 +24,12 @@ public class ReservationController {
 
     @GetMapping("/my/reservations") @RequireRole(Role.STUDENT)
     public R<Page<Map<String,Object>>> mine(@RequestAttribute(AuthInterceptor.CURRENT_USER) SysUser user,
-            @RequestParam(required=false) BookingStatus status,@Valid Listing options) {
+            @RequestParam(required=false) BookingStatus status,@Valid BookingListing options) {
         return R.ok(records.page(false,user.getId(),status,options));
     }
 
     @GetMapping("/admin/reservations") @RequireRole(Role.ADMIN)
-    public R<Page<Map<String,Object>>> list(@RequestParam(required=false) BookingStatus status,@Valid Listing options) {
+    public R<Page<Map<String,Object>>> list(@RequestParam(required=false) BookingStatus status,@Valid BookingListing options) {
         return R.ok(records.page(false,null,status,options));
     }
 

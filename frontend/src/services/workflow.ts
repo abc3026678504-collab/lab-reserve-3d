@@ -17,6 +17,7 @@ export interface ListOptions {
   size?: number
   status?: string
   statuses?: string
+  inUseNow?: boolean
   keyword?: string
 }
 export async function workflowPage<T, R>(

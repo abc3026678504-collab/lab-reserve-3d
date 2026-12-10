@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.stereotype.Service;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
@@ -21,6 +23,17 @@ public class WorkflowRecords {
     private final NamedParameterJdbcTemplate named;
     private final DeviceCatalog devices;
     private final ObjectMapper json;
+    private final Clock clock;
+
+    // 看板和使用中清单在同一时刻截止，包括定时任务尚未归档的那一分钟。
+    private static final String IN_USE_NOW = "r.status='IN_USE' AND r.booking_date=DATE(:now)" +
+            " AND COALESCE(r.checked_in_at,TIMESTAMP(r.booking_date,s.start_time))<=:now" +
+            " AND TIMESTAMP(r.booking_date,s.end_time)>:now";
+
+    int countInUseNow(LocalDateTime now) {
+        return named.queryForObject("SELECT COUNT(*) FROM reservation r JOIN time_slot s ON s.id=r.slot_id WHERE " +
+                IN_USE_NOW, new MapSqlParameterSource("now", now), Integer.class);
+    }
 
     // 所有影响预约与维修的写入先锁定实验室，与布局发布使用同一行锁。
     DeviceData lockDevice(String id) {
@@ -52,7 +65,7 @@ public class WorkflowRecords {
                 "d.deleted deviceDeleted,d.status deviceStatus,d.`stored` deviceStored,DATE_FORMAT(r.created_at,'%Y-%m-%d %H:%i') createdAt";
     }
     @Transactional(readOnly=true)
-    public Page<Map<String,Object>> page(boolean ticket, String owner, Enum<?> status, Listing options) {
+    public Page<Map<String,Object>> page(boolean ticket, String owner, Enum<?> status, Listing<?> options) {
         MapSqlParameterSource args = new MapSqlParameterSource();
         StringBuilder sql = new StringBuilder(source(ticket)).append(" WHERE 1=1");
         if (owner != null) {
@@ -63,7 +76,11 @@ public class WorkflowRecords {
             sql.append(" AND r.status=:status");
             args.addValue("status", status.name());
         }
-        if (!ticket && options.getStatuses() != null && !options.getStatuses().isEmpty()) {
+        if (!ticket && options.isInUseNow()) {
+            sql.append(" AND ").append(IN_USE_NOW);
+            args.addValue("now", LocalDateTime.now(clock));
+        }
+        if (options.getStatuses() != null && !options.getStatuses().isEmpty()) {
             sql.append(" AND r.status IN (:states)");
             args.addValue("states", options.getStatuses().stream().map(Enum::name).collect(java.util.stream.Collectors.toList()));
         }

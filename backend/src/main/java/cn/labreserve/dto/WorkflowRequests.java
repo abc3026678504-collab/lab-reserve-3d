@@ -33,10 +33,13 @@ public final class WorkflowRequests {
         @NotNull private Strategy strategy = Strategy.CANCEL;
         @Size(max=500) private String note;
     }
-    @Data public static class Listing {
-        private List<BookingStatus> statuses;
+    @Data public static class Listing<S extends Enum<S>> {
+        private List<S> statuses;
+        private boolean inUseNow;
         @Min(1) private int page = 1;
         @Min(1) @Max(100) private int size = 10;
         @Size(max=120) private String keyword;
     }
+    public static class BookingListing extends Listing<BookingStatus> {}
+    public static class TicketListing extends Listing<TicketStatus> {}
 }

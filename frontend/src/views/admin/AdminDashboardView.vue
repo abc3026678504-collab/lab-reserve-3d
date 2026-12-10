@@ -97,7 +97,7 @@ onMounted(refresh)
           <p class="kpi__sub">等待管理员审核的预约申请</p>
         </RouterLink>
 
-        <RouterLink class="panel kpi kpi--link" data-glass="card" v-glass-light to="/admin/repairs">
+        <RouterLink class="panel kpi kpi--link" data-glass="card" v-glass-light to="/admin/repairs?filter=ACTIVE">
           <div class="kpi__top">
             <span class="kpi__label">待处理报修</span>
             <span class="kpi__icon kpi__icon--blue"><Wrench aria-hidden="true" /></span>
@@ -110,7 +110,7 @@ onMounted(refresh)
           </p>
         </RouterLink>
 
-        <RouterLink class="panel kpi kpi--link" data-glass="card" v-glass-light to="/admin/devices">
+        <RouterLink class="panel kpi kpi--link" data-glass="card" v-glass-light to="/admin/reservations?filter=IN_USE">
           <div class="kpi__top">
             <span class="kpi__label">当前使用中</span>
             <span class="kpi__icon kpi__icon--violet"><Play aria-hidden="true" /></span>
@@ -131,7 +131,7 @@ onMounted(refresh)
             <ListChecks aria-hidden="true" />
             <span>待审批预约</span>
           </div>
-          <RouterLink to="/admin/reservations" class="more-link">
+          <RouterLink to="/admin/reservations?filter=ALL" class="more-link">
             全部预约 <ArrowRight aria-hidden="true" />
           </RouterLink>
         </div>
