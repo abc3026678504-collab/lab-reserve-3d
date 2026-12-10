@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Info, X } from '@lucide/vue'
 import { useToast } from '@/composables/useToast'
+import SuccessFeedback from './SuccessFeedback.vue'
 
 const { toasts, dismiss } = useToast()
 </script>
@@ -10,7 +11,8 @@ const { toasts, dismiss } = useToast()
     <TransitionGroup name="toast">
       <div v-for="t in toasts" :key="t.id" class="toast entity-glass entity-accent" :class="`toast--${t.kind}`" role="status">
         <span class="toast__icon">
-          <Info />
+          <SuccessFeedback v-if="t.kind === 'success'" :origin="t.origin" />
+          <Info v-else />
         </span>
         <div class="toast__body">
           <p class="toast__title">{{ t.title }}</p>
@@ -67,6 +69,10 @@ const { toasts, dismiss } = useToast()
 .toast--warning .toast__icon {
   background: var(--tone-amber-bg);
   color: var(--tone-amber);
+}
+.toast--success .toast__icon {
+  background: #17695d;
+  color: white;
 }
 .toast__icon svg {
   width: 16px;

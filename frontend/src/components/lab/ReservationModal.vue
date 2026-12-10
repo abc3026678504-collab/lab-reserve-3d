@@ -6,7 +6,7 @@ import type { Device, DeviceAvailability, Laboratory, TimeSlot } from '@/types/d
 import { SLOT_STATUS } from '@/constants/status'
 import { getDeviceAvailability, submitReservation } from '@/services'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import { useToast } from '@/composables/useToast'
+import { feedbackPoint, useToast } from '@/composables/useToast'
 import { formatDateLabel, formatMonthDay, weekdayOf } from '@/utils/date'
 
 const props = defineProps<{
@@ -101,7 +101,7 @@ const selectedSlotLabels = computed(() =>
     .map((s) => `${s.startTime}–${s.endTime}`),
 )
 
-async function onSubmit() {
+async function onSubmit(event: MouseEvent) {
   if (!props.device || submitting.value || loadingSlots.value) return
   if (selectedSlotIds.value.length === 0) {
     validationError.value = '请至少选择一个可预约时段。'
@@ -112,6 +112,7 @@ async function onSubmit() {
     return
   }
   validationError.value = null
+  const origin = feedbackPoint(event)
   submitting.value = true
   try {
     await submitReservation({
@@ -120,7 +121,7 @@ async function onSubmit() {
       slotIds: selectedSlotIds.value,
       purpose: purpose.value.trim(),
     })
-    toast.show({ kind: 'info', title: '预约已提交', message: '可在我的预约中查看审批进度。' })
+    toast.show({ kind: 'success', origin, title: '预约已提交', message: '可在我的预约中查看审批进度。' })
     emit('close')
   } catch (e) {
     validationError.value = readableError(e)

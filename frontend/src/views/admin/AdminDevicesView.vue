@@ -75,7 +75,7 @@ onMounted(async () => {
           </option>
         </select>
 
-        <div class="segmented" role="tablist" aria-label="按设备状态筛选">
+        <div class="segmented" v-glide-tabs="statusFilter" role="tablist" aria-label="按设备状态筛选">
           <button type="button" role="tab" class="segmented__item" :aria-selected="statusFilter === 'ALL'" @click="statusFilter = 'ALL'">
             全部
           </button>

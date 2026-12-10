@@ -18,7 +18,7 @@ import {
 } from '@/services'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { useToast } from '@/composables/useToast'
+import { feedbackPoint, useToast } from '@/composables/useToast'
 import { formatDateLabel } from '@/utils/date'
 
 type FilterKey = 'ALL' | 'ACTIVE' | 'PENDING' | 'APPROVED' | 'COMPLETED' | 'ENDED'
@@ -90,12 +90,13 @@ function cannotCancel(row: ReservationRecord) {
         policy.value.cancellationMinutes * 60000
   )
 }
-async function runAction(action: 'cancel' | 'checkIn', id: string) {
+async function runAction(action: 'cancel' | 'checkIn', id: string, event: MouseEvent) {
   if (busyAction.value) return
+  const origin = feedbackPoint(event)
   busyAction.value = id
   try {
     await studentAction(id, action)
-    toast.show({ kind: 'info', title: action === 'cancel' ? '预约已取消' : '签到成功' })
+    toast.show({ kind: action === 'checkIn' ? 'success' : 'info', origin, title: action === 'cancel' ? '预约已取消' : '签到成功' })
     await refresh()
   } finally {
     busyAction.value = null
@@ -112,7 +113,7 @@ function resetFilters() {
   <div class="split-page">
     <section class="panel list-panel">
       <div class="toolbar">
-        <div class="segmented" role="tablist" aria-label="按预约状态筛选">
+        <div class="segmented" v-glide-tabs="filter" role="tablist" aria-label="按预约状态筛选">
           <button
             v-for="item in FILTERS"
             :key="item.key"
@@ -203,7 +204,7 @@ function resetFilters() {
                   class="btn btn--sm btn--primary"
                   :disabled="!!checkInRestriction(item) || !!busyAction"
                   :title="checkInRestriction(item) || undefined"
-                  @click="runAction('checkIn', item.reservation.id)"
+                  @click="runAction('checkIn', item.reservation.id, $event)"
                 >
                   {{ checkInRestriction(item) ? '不可签到' : '签到' }}
                 </button>
@@ -212,7 +213,7 @@ function resetFilters() {
                   type="button"
                   class="btn btn--sm btn--ghost"
                   :disabled="!!busyAction || cannotCancel(item)"
-                  @click="runAction('cancel', item.reservation.id)"
+                  @click="runAction('cancel', item.reservation.id, $event)"
                 >
                   取消
                 </button>
@@ -278,7 +279,7 @@ function resetFilters() {
               type="button"
               class="btn btn--primary btn--block"
               :disabled="!!checkInRestriction(selected) || !!busyAction"
-              @click="runAction('checkIn', selected.reservation.id)"
+              @click="runAction('checkIn', selected.reservation.id, $event)"
             >
               <CircleCheck aria-hidden="true" />{{ checkInRestriction(selected) || '签到使用' }}
             </button>
@@ -286,7 +287,7 @@ function resetFilters() {
               v-if="STUDENT_ACTIONS[selected.reservation.status]?.includes('cancel')"
               type="button"
               class="btn btn--danger btn--block"
-              :disabled="!!busyAction || cannotCancel(selected)" @click="runAction('cancel', selected.reservation.id)"
+              :disabled="!!busyAction || cannotCancel(selected)" @click="runAction('cancel', selected.reservation.id, $event)"
             >
               <CircleX aria-hidden="true" />取消此预约
             </button>

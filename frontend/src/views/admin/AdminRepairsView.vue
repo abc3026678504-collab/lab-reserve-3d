@@ -65,7 +65,7 @@ const selected = computed(
     <HandlingDialog :action="action" :id="target" @close="action=''" @saved="refresh" />
     <section class="panel list-panel">
       <div class="toolbar">
-        <div class="segmented" role="tablist" aria-label="按工单状态筛选">
+        <div class="segmented" v-glide-tabs="statusFilter" role="tablist" aria-label="按工单状态筛选">
           <button
             v-for="t in STATUS_TABS"
             :key="t.key"

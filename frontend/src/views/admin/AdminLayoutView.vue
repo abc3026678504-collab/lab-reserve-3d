@@ -3,11 +3,9 @@ import { readableError } from '@/services/http'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import {
   Armchair,
-  Box,
   Check,
   CircuitBoard,
   Columns3,
-  Grid2x2,
   Monitor,
   Package,
   PanelTop,
@@ -22,7 +20,7 @@ import {
 import { listLaboratories, listDevices } from '@/services'
 import { type Edition, readEdition, writeEdition, type Room } from '@/services/roomStore'
 import type { Device, LabLayoutItem, Laboratory } from '@/types/domain'
-import { useToast } from '@/composables/useToast'
+import { feedbackPoint, useToast } from '@/composables/useToast'
 import {
   equipment,
   furniture,
@@ -34,6 +32,7 @@ import {
   type Piece,
 } from '@/components/lab/placement'
 import PlacementScene from '@/components/lab/PlacementScene.vue'
+import SpaceViewSwitch from '@/components/lab/SpaceViewSwitch.vue'
 import PlacementPlan from '@/components/lab/PlacementPlan.vue'
 
 const icons = {
@@ -211,11 +210,12 @@ async function undo() {
   const previous = history.value.at(-1)
   if (previous && (await save(previous))) history.value = history.value.slice(0, -1)
 }
-async function publish() {
+async function publish(event: MouseEvent) {
   if (!dirty.value || pending.value) return
+  const origin = feedbackPoint(event)
   if (await save(room.value!, true)) {
     history.value = []
-    toast.show({ kind: 'info', title: '布局已发布' })
+    toast.show({ kind: 'success', title: '布局已发布', origin })
   }
 }
 function fallback() {
@@ -308,19 +308,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @move="move"
           />
           <div class="view-tools">
-            <div class="segmented">
-              <button
-                class="segmented__item"
-                :aria-pressed="mode === '3D'"
-                :disabled="!available3D"
-                @click="mode = '3D'"
-              >
-                <Box />三维
-              </button>
-              <button class="segmented__item" :aria-pressed="mode === '平面'" @click="mode = '平面'">
-                <Grid2x2 />平面
-              </button>
-            </div>
+            <SpaceViewSwitch
+              :plan="mode === '平面'"
+              :disabled3d="!available3D"
+              label3d="三维"
+              @change="mode = $event === 'plan' ? '平面' : '3D'"
+            />
             <button v-if="mode === '3D'" class="btn btn--icon" aria-label="复位视角" @click="scene?.reset()">
               <Scan />
             </button>
@@ -496,7 +489,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
   left: 12px;
   top: 12px;
 }
-.view-tools .segmented,
 .view-tools .btn,
 .snap {
   background: rgba(255, 255, 255, 0.9);

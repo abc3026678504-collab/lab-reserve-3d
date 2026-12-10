@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 
 import { readableError } from '@/services/http'
 import { useRoute, useRouter } from 'vue-router'
-import { Box, CalendarDays, Clock, Grid2x2, ListFilter } from '@lucide/vue'
+import { CalendarDays, Clock, ListFilter } from '@lucide/vue'
 import type {
   Device,
   DeviceAvailability,
@@ -22,6 +22,7 @@ import {
   listLaboratories,
   listTimeSlots,
 } from '@/services'
+import SpaceViewSwitch from '@/components/lab/SpaceViewSwitch.vue'
 import LabScene3D from '@/components/lab/LabScene3D.vue'
 import LabPlanFallback from '@/components/lab/LabPlanFallback.vue'
 import DeviceDetailPanel from '@/components/lab/DeviceDetailPanel.vue'
@@ -226,7 +227,7 @@ function statusDotColor(dev: Device): string {
     <!-- 顶部控制条 -->
     <div class="space-bar panel">
       <div class="space-bar__group">
-        <div class="segmented room-tabs" role="tablist" aria-label="选择实验室">
+        <div class="segmented room-tabs" v-glide-tabs="activeLabId" role="tablist" aria-label="选择实验室">
           <button
             v-for="lab in laboratories"
             :key="lab.id"
@@ -307,26 +308,13 @@ function statusDotColor(dev: Device): string {
               @select="selectDevice($event)"
             />
 
-            <div class="segmented view-lens" data-glass="rim" v-glass-light :data-plan="viewMode === 'plan'" role="group" aria-label="切换空间视图">
-          <button
-            type="button"
-            class="segmented__item"
-            :aria-pressed="viewMode === '3d'"
-            :disabled="!!webglError"
-            :title="webglError ?? '三维空间视角'"
-            @click="setView('3d')"
-          >
-            <Box aria-hidden="true" />3D
-          </button>
-          <button
-            type="button"
-            class="segmented__item"
-            :aria-pressed="viewMode === 'plan'"
-            @click="setView('plan')"
-          >
-            <Grid2x2 aria-hidden="true" />平面
-          </button>
-        </div>
+            <SpaceViewSwitch
+              class="view-lens"
+              :plan="viewMode === 'plan'"
+              :disabled3d="!!webglError"
+              :title3d="webglError ?? '三维空间视角'"
+              @change="setView"
+            />
             <!-- 左上角实验室简介条 -->
             <div v-if="activeLab" class="stage-meta" data-glass="card" v-glass-light>
               <strong>{{ activeLab.name }}</strong>
@@ -574,12 +562,8 @@ function statusDotColor(dev: Device): string {
 .space-bar{background:transparent;box-shadow:none;border:0;border-radius:0;padding:0 0 2px}.stage{border-radius:22px}.stage-meta{top:18px;left:20px;display:grid;gap:2px;border:0;border-radius:0;padding:0;background:transparent;backdrop-filter:none}.stage-meta strong{font-size:20px;letter-spacing:-.035em;color:var(--c-text)}.stage-meta span{font-size:12px}.stage-legend{max-width:calc(100% - 24px)}.quick-strip{box-shadow:none;background:transparent;border:0;padding:2px 0}.quick-chip{height:34px;background:white}.quick-chip.is-selected .legend-dot{outline:1px solid white}
 @media(max-width:1080px){.stage{flex:none;height:clamp(320px,55vw,530px);min-height:0}.stage-col,.space-grid,.space-bar__group{min-width:0}.space-grid{flex:none}.stage-legend{bottom:8px;gap:4px 8px}.space-bar__filters{gap:6px}.space-bar .segmented__item{padding:0 8px}}
 @media(max-width:600px){.lab-room{display:none}.stage-meta{top:10px;left:12px}.stage-meta strong{font-size:15px}.stage-meta span{font-size:10px}.space-bar__group .segmented{max-width:100%}}
-.view-lens {position:absolute;right:14px;top:14px;display:grid;grid-template-columns:repeat(2,60px);padding:4px;border-radius:99px;gap:0;isolation:isolate}
-.view-lens::before {content:'';position:absolute;inset:4px auto 4px 4px;width:60px;background:var(--c-primary-active);border-radius:inherit;box-shadow:inset 0 1px 1px white,0 1px 4px #364b4838;transition:transform var(--dur-slow) var(--ease)}
-.view-lens[data-plan="true"]::before{transform:translateX(100%)}
-.view-lens .segmented__item{z-index:1;justify-content:center;background:transparent;box-shadow:none;border-radius:99px;padding:0}
-.view-lens .segmented__item[aria-pressed="true"]{color:white;background:transparent;box-shadow:none}
-@media(max-width:600px){.view-lens{top:8px;right:8px;grid-template-columns:repeat(2,46px)}.view-lens::before{width:46px}.view-lens .segmented__item svg{display:none}}
+.view-lens { position: absolute; right: 14px; top: 14px; }
+@media(max-width:600px){.view-lens{top:8px;right:8px}}
 .stage-meta{padding:9px 14px;border-radius:15px}
 .quick-chip.is-selected .quick-chip__code{color:var(--c-primary-active)}
 .quick-strip {background:linear-gradient(112deg,#c4dfd7,#e2eaec 65%,#d5dfed);border-radius:14px;padding:6px}

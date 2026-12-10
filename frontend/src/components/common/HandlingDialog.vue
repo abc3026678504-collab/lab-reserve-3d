@@ -3,7 +3,7 @@ import { readableError } from '@/services/http'
 import { ref, watch } from 'vue'
 import BaseDialog from './BaseDialog.vue'
 import { api } from '@/services/http'
-import { useToast } from '@/composables/useToast'
+import { feedbackPoint, useToast } from '@/composables/useToast'
 const props = defineProps<{ action: string; id: string }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const labels: Record<string, string> = {
@@ -38,8 +38,9 @@ watch(
     error.value = ''
   },
 )
-async function save() {
+async function save(event: SubmitEvent) {
   if (busy.value) return
+  const origin = feedbackPoint(event)
   busy.value = true
   try {
     const id = encodeURIComponent(props.id),
@@ -57,7 +58,8 @@ async function save() {
         note: note.value,
         strategy: strategy.value,
       })
-    useToast().show({ kind: 'info', title: completed[action] })
+    const positive = ['approve', 'resolve', 'available'].includes(action)
+    useToast().show({ kind: positive ? 'success' : 'info', title: completed[action], origin })
     emit('saved')
     emit('close')
   } catch (e) {
