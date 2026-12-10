@@ -18,7 +18,7 @@ function focusables(): HTMLElement[] {
   if (!dialogRef.value) return []
   return Array.from(
     dialogRef.value.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+      'button:not([disabled], [hidden]), sakuga-button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
     ),
   )
 }

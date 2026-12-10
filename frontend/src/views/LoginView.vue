@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { MapPin } from '@lucide/vue'
 import BrandMark from '@/components/common/BrandMark.vue'
+import { captureSubmitClick, feedbackPoint, useToast } from '@/composables/useToast'
 import { readableError } from '@/services/http'
 import { login } from '@/services/authService'
 const route = useRoute()
@@ -10,6 +11,7 @@ const router = useRouter(),
   username = ref(''),
   password = ref(''),
   busy = ref(false),
+  signedIn = ref(false),
   error = ref(
     route.query.passwordChanged
       ? '密码已更新，请用新密码登录。'
@@ -22,7 +24,8 @@ function fill(name: string) {
   password.value = '123456'
   error.value = ''
 }
-async function submit() {
+async function submit(event: SubmitEvent) {
+  const origin = feedbackPoint(event)
   if (busy.value) return
   if (!username.value.trim()) {
     error.value = '请输入用户名。'
@@ -42,11 +45,20 @@ async function submit() {
       /^\/(?:lab|my\/(?:reservations|repairs)|admin(?:\/(?:users|devices|layout|repairs|reservations))?)(?:\?|$)/.test(
         destination,
       )
-    await router.replace(local ? destination : user.role === 'ADMIN' ? '/admin' : '/lab')
+    signedIn.value = true
+    useToast().show({ kind: 'success', title: '登录成功', origin })
+    // Let the first spray appear over the button while the login page is still visible.
+    if (origin && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 390))
+    }
+    if (router.currentRoute.value.path === '/login') {
+      await router.replace(local ? destination : user.role === 'ADMIN' ? '/admin' : '/lab')
+    }
   } catch (e) {
     error.value = readableError(e)
   } finally {
     busy.value = false
+    signedIn.value = false
   }
 }
 </script>
@@ -56,7 +68,7 @@ async function submit() {
       <section class="intro">
         <header class="wordmark"><BrandMark :size="30" />LabSpace</header>
         <h1>实验室设备<br />预约与报修</h1>
-        <form class="login-form" novalidate @input="error = ''" @submit.prevent="submit">
+        <form class="login-form" novalidate @input="error = ''" @click.capture="captureSubmitClick" @submit.prevent="submit">
           <label>
             用户名
             <input class="input" v-model="username" required autocomplete="username" />
@@ -72,8 +84,8 @@ async function submit() {
             />
           </label>
           <div v-if="error" class="login-alert entity-glass entity-accent tone-error" role="alert">{{ error }}</div>
-          <button class="btn btn--primary login-submit" :disabled="busy">
-            {{ busy ? '登录中…' : '登录' }}
+          <button type="submit" class="btn btn--primary login-submit" :disabled="busy">
+            {{ signedIn ? '登录成功' : busy ? '登录中…' : '登录' }}
           </button>
           <div class="quick">
             <button type="button" class="btn btn--sm" @click="fill('student')">填入学生演示账号</button>
@@ -106,22 +118,22 @@ async function submit() {
   display: grid;
   place-items: center;
   padding: clamp(24px, 5vw, 76px);
-  background: radial-gradient(ellipse at 22% 16%, #f9faf5 0%, transparent 62%), #dee6e1;
+  background: radial-gradient(ellipse at 22% 16%, #fff8ed 0%, transparent 62%), #e5e6ee;
 }
 .spread {
   width: min(100%, 1184px);
   display: grid;
   grid-template-columns: minmax(340px, .78fr) minmax(0, 1.22fr);
   padding: 8px;
-  background: #fdfdf9;
-  border: 1px solid #aebeb4;
+  background: #fffdf8;
+  border: 1px solid #b4b9cb;
   border-radius: 26px;
-  box-shadow: 0 26px 62px -28px #28453860, 0 3px 9px #40554a18;
+  box-shadow: 0 26px 62px -28px #30395a52, 0 3px 9px #4a4c6a18;
 }
 .intro {
   align-self: center;
   padding: clamp(28px, 3.3vw, 52px);
-  color: #18352e;
+  color: #232a47;
 }
 .wordmark {
   display: flex;
@@ -142,13 +154,13 @@ async function submit() {
 .login-form label {
   gap: 7px;
   font-weight: 600;
-  color: #344a42;
+  color: #434960;
 }
 .login-form .input {
   width: 100%;
   height: 43px;
-  background: #f5f7f3;
-  border-color: #94a69a;
+  background: #f6f5fa;
+  border-color: #919bb1;
   font-weight: 400;
 }
 .login-form .input:focus { background: white; border-color: var(--c-primary); }
@@ -165,19 +177,19 @@ async function submit() {
   margin: 0;
   padding: clamp(24px, 2.8vw, 42px);
   border-radius: 19px;
-  color: #f5faf3;
-  background-color: #214c44;
+  color: #fff9ed;
+  background-color: #252e61;
   background-image:
-    linear-gradient(#d9eede0c 1px, transparent 1px),
-    linear-gradient(90deg, #d9eede0c 1px, transparent 1px),
-    radial-gradient(ellipse at 48% 46%, #466c5c, #204c43 70%, #183e37);
+    linear-gradient(#f0efff16 1px, transparent 1px),
+    linear-gradient(90deg, #f0efff16 1px, transparent 1px),
+    radial-gradient(ellipse at 48% 46%, #54649b, #2e3c71 70%, #222947);
   background-size: 32px 32px, 32px 32px, auto;
 }
 .room-id {
   align-self: start;
   font: 500 clamp(28px, 3.2vw, 46px)/1 var(--font-mono);
   letter-spacing: -.055em;
-  color: #dbebdb;
+  color: #ffd99b;
 }
 .model-stage { min-height: 210px; position: relative; }
 .model-stage img {
@@ -188,7 +200,7 @@ async function submit() {
   height: 100%;
   object-fit: contain;
   transform: translateY(4%);
-  filter: drop-shadow(0 14px 10px #092a2166);
+  filter: drop-shadow(0 14px 10px #15162988);
 }
 figcaption {
   display: flex;
@@ -196,11 +208,11 @@ figcaption {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 14px;
-  border-top: 1px solid #a8c6b572;
+  border-top: 1px solid #d0d2ee72;
   padding-top: 18px;
 }
 figcaption strong { font-size: clamp(17px, 1.45vw, 22px); font-weight: 600; }
-figcaption span { display: inline-flex; align-items: center; gap: 5px; color: #d3e2d8; font-size: 12px; }
+figcaption span { display: inline-flex; align-items: center; gap: 5px; color: #eceafa; font-size: 12px; }
 figcaption svg { width: 15px; height: 15px; }
 
 @media (max-width: 760px) {

@@ -2,15 +2,42 @@ import { ref } from 'vue'
 
 export type ToastKind = 'info' | 'warning' | 'success'
 
-export interface FeedbackPoint { x: number; y: number }
+export interface FeedbackPoint {
+  control: HTMLElement
+  x: number
+  y: number
+  width: number
+  height: number
+  label: string
+  sparkX: number
+  sparkY: number
+}
+
+const submitClicks = new WeakMap<HTMLFormElement, MouseEvent>()
+export function captureSubmitClick(event: MouseEvent) {
+  if (event.currentTarget instanceof HTMLFormElement) submitClicks.set(event.currentTarget, event)
+}
 
 // Capture before awaiting the request, while the button is still on screen.
 export function feedbackPoint(event: Event): FeedbackPoint | undefined {
-  if (event instanceof MouseEvent && event.detail > 0) return { x: event.clientX, y: event.clientY }
-  const control = event instanceof SubmitEvent ? event.submitter : event.currentTarget
-  if (!(control instanceof Element)) return
+  let control = event.currentTarget
+  let click = event instanceof MouseEvent ? event : undefined
+  if (event instanceof SubmitEvent && event.target instanceof HTMLFormElement) {
+    const form = event.target
+    control = event.submitter instanceof HTMLElement && !event.submitter.hidden
+      ? event.submitter : form.querySelector('sakuga-button[type="submit"], button[type="submit"]:not([hidden])')
+    click = submitClicks.get(form)
+    submitClicks.delete(form)
+  }
+  if (!(control instanceof HTMLElement)) return
   const box = control.getBoundingClientRect()
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  const pointer = click && click.detail > 0 && click.target instanceof Node && control.contains(click.target) ? click : undefined
+  return {
+    control, x: box.left, y: box.top, width: box.width, height: box.height,
+    label: control.textContent?.trim() ?? '',
+    sparkX: pointer?.clientX ?? box.left + box.width / 2,
+    sparkY: pointer?.clientY ?? box.top + box.height / 2,
+  }
 }
 
 export interface ToastItem {

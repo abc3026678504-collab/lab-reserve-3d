@@ -527,6 +527,6 @@ onBeforeUnmount(() => {
   height: 13px;
 }
 @media(max-width:1399px){.scene-hint{top:52px;bottom:auto;right:12px}}@media(max-width:650px){.scene-hint{display:none}}
-.scene-btn{position:relative;border-radius:999px;height:34px;padding-inline:14px}.scene-host{background:radial-gradient(ellipse at 88% 12%,#fbf5e4,transparent 65%),linear-gradient(145deg,#e0eeea,#a9c8bf)}
+.scene-btn{position:relative;border-radius:999px;height:34px;padding-inline:14px}.scene-host{background:radial-gradient(ellipse at 88% 12%,#f9efd9,transparent 65%),linear-gradient(145deg,#e7eaf6,#becae2)}
 .scene-controls{top:62px;right:14px}.scene-hint{top:auto;bottom:12px}@media(max-width:1399px){.scene-hint{display:none}}
 </style>

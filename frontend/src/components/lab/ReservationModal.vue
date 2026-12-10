@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SakugaAction from '@/components/common/SakugaAction.vue'
 import { readableError } from '@/services/http'
 import { computed, ref, watch } from 'vue'
 import { CircleCheck, CircleExclamationPoint, LoaderCircle, MapPin } from '@lucide/vue'
@@ -256,15 +257,14 @@ async function onSubmit(event: MouseEvent) {
 
     <template #footer>
       <button type="button" class="btn" @click="emit('close')">取消</button>
-      <button
+      <SakugaAction
         type="button"
-        class="btn action-sweep btn--primary"
         :disabled="submitting"
         @click="onSubmit"
       >
         <LoaderCircle v-if="submitting" class="spin" aria-hidden="true" />
         {{ submitting ? '提交中…' : '提交预约申请' }}
-      </button>
+      </SakugaAction>
     </template>
   </BaseDialog>
 </template>

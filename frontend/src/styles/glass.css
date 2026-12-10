@@ -2,17 +2,17 @@
 :root [data-glass][data-glass] {
   --glass-x: 22%;
   --glass-y: 0%;
-  --glass-fill: rgba(247, 255, 253, .53);
-  color: #183832;
-  background: #eef6f3;
+  --glass-fill: rgba(247, 248, 255, .53);
+  color: #262943;
+  background: #f1f2fa;
   border: 1px solid rgba(255,255,255,.72);
   box-shadow: inset 0 1.5px 1px #ffffffed, inset 1px 0 2px #ffffff96,
-    inset 0 -1.5px 2px #385f5950, 0 6px 20px -8px #153f394d;
+    inset 0 -1.5px 2px #43476a50, 0 6px 20px -8px #24234d4d;
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root [data-glass][data-glass] {
     background: radial-gradient(ellipse 64% 110% at var(--glass-x) var(--glass-y), #fff9 0%, transparent 74%),
-      linear-gradient(135deg, #ffffff46, transparent 46%, #dbfbef3b), var(--glass-fill);
+      linear-gradient(135deg, #ffffff46, transparent 46%, #e4eaff3b), var(--glass-fill);
     -webkit-backdrop-filter: saturate(155%) blur(16px);
     backdrop-filter: saturate(155%) blur(16px);
   }
@@ -33,14 +33,14 @@
 /* The map bends the background at the perimeter. Text is drawn afterwards. */
 :root [data-glass="card"][data-glass] {
   color: var(--c-text);
-  border: 1px solid rgba(229, 238, 236, .95);
-  box-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px #64807b40,
-    0 4px 12px -8px #25443f45;
+  border: 1px solid rgba(230, 232, 244, .95);
+  box-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px #73769b40,
+    0 4px 12px -8px #322e5445;
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root [data-glass="card"][data-glass] {
     background: radial-gradient(ellipse at var(--glass-x) var(--glass-y), #ffffffbe, transparent 70%),
-      linear-gradient(140deg, #faffff65, #f7ffff38 60%, #e6f5f370);
+      linear-gradient(140deg, #faffff65, #f7ffff38 60%, #e8ebfb70);
     -webkit-backdrop-filter: blur(3px) saturate(125%);
     backdrop-filter: blur(3px) saturate(125%);
   }
@@ -66,7 +66,7 @@
   border-color: var(--c-primary-active);
 }
 :root button[data-glass]:is(.is-selected, [aria-checked="true"]) {
-  background-color: #b8dacb;
+  background-color: #c9ccef;
   border-color: var(--c-primary-active);
   box-shadow: inset 0 0 0 1px var(--c-primary-active);
 }
@@ -85,8 +85,8 @@
 
 /* Entity rows and notices use the same full-width tint and light. */
 .entity-glass {
-  --entity-edge: #267966;
-  --entity-tint: #7acdb6;
+  --entity-edge: var(--c-primary);
+  --entity-tint: #a4a8e8;
 }
 .entity-glass.tone-warning { --entity-edge: var(--tone-amber); --entity-tint: #e5b25d; }
 .entity-glass.tone-info { --entity-edge: var(--tone-blue); --entity-tint: #91b8de; }
@@ -97,7 +97,7 @@
 :root .entity-accent.tone-info { color: #244b72; }
 
 :root .entity-glass:is(.is-selected, [aria-pressed="true"], .entity-accent) {
-  background-color: rgb(243 251 247 / 90%);
+  background-color: rgb(248 248 252 / 90%);
   background-image: linear-gradient(110deg,
     color-mix(in srgb, var(--entity-tint) 54%, transparent),
     color-mix(in srgb, var(--entity-tint) 34%, transparent) 55%,

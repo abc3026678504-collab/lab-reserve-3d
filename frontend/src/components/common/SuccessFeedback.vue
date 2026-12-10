@@ -4,10 +4,11 @@ import { Check } from '@lucide/vue'
 import type { FeedbackPoint } from '@/composables/useToast'
 
 const props = defineProps<{ origin?: FeedbackPoint }>()
-const palette = ['#15766a', '#e5ab49', '#6baad0', '#dd826d', '#77b99f']
-const papers = Array.from({ length: 16 }, (_, i) => {
-  const angle = Math.PI * (0.08 + 0.84 * i / 15)
-  const distance = 47 + (i * 29) % 38
+const palette = ['#f43d62', '#ff9024', '#ffca19', '#238bea', '#9757e9', '#ec47aa', '#22b776']
+const paperCount = 21
+const papers = Array.from({ length: paperCount }, (_, i) => {
+  const angle = Math.PI * (0.08 + 0.84 * i / (paperCount - 1))
+  const distance = 42 + (i * 29) % 61
   return {
     '--drift': Math.round(Math.cos(angle) * distance) + 'px',
     '--lift': -Math.round(Math.sin(angle) * distance) + 'px',
@@ -16,51 +17,90 @@ const papers = Array.from({ length: 16 }, (_, i) => {
     '--paper': palette[i % palette.length],
   }
 })
-const icon = ref<HTMLElement>()
+interface SakugaButton extends HTMLElement {
+  impact(): void
+  done(): void
+}
 let timer: number | undefined
+let replay: SakugaButton | undefined
+let paperTimer: number | undefined
+const spraying = ref(false)
 onMounted(() => {
-  if (!props.origin || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const { x, y } = props.origin
-  timer = window.setTimeout(async () => {
-    try {
-      const { default: fx } = await import('@/vendor/sakuga-vfx/core.js')
-      if (!icon.value?.isConnected || fx.calm || document.hidden) return
-      Object.assign(fx.P, { fill: '#fbfff4', shade: '#9bdcc9', line: '#276f62', accent: '#e4ab4b' })
-      fx.burst(x + scrollX, y + scrollY, { r: 32, spikes: 10, life: 0.33 })
-      fx.shards(x + scrollX, y + scrollY, { n: 7, speed: 145, size: 3, life: 0.55 })
-    } catch {
-      // The visible success message also works offline if the effects chunk fails to load.
+  const origin = props.origin
+  if (!origin || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  spraying.value = true
+  paperTimer = window.setTimeout(() => { spraying.value = false }, 1000)
+  if (origin.control.localName !== 'sakuga-button') return
+  timer = window.setTimeout(() => {
+    if (document.hidden || !customElements.get('sakuga-button')) return
+    let button = origin.control as SakugaButton
+    // A successful dialog closes immediately. The same upstream button can finish
+    // its reaction at the original position without taking focus or receiving clicks.
+    if (typeof button.impact !== 'function' || !button.isConnected || button.closest('[role="dialog"]') || !button.getClientRects().length) {
+      replay = document.createElement('sakuga-button') as SakugaButton
+      replay.className = 'sakuga-action sakuga-replay'
+      replay.textContent = origin.label
+      replay.inert = true
+      replay.setAttribute('aria-hidden', 'true')
+      Object.assign(replay.style, {
+        left: origin.x + 'px', top: origin.y + 'px',
+        width: origin.width + 'px', height: origin.height + 'px',
+      })
+      document.body.append(replay)
+      button = replay
+      timer = window.setTimeout(() => replay?.remove(), 700)
     }
+    button.impact()
+    button.done()
   }, 140)
 })
-onBeforeUnmount(() => window.clearTimeout(timer))
+onBeforeUnmount(() => {
+  window.clearTimeout(timer)
+  window.clearTimeout(paperTimer)
+  replay?.remove()
+})
 </script>
 
 <template>
-  <span ref="icon" class="success-mark" aria-hidden="true">
+  <span class="success-mark" aria-hidden="true">
     <Check />
-    <i v-for="(style, index) in papers" :key="index" :style="style" />
   </span>
+  <Teleport to="body">
+    <div v-if="spraying && origin" class="confetti-layer" aria-hidden="true" inert>
+      <span class="confetti-source" :style="{ left: origin.sparkX + 'px', top: origin.sparkY + 'px' }">
+        <i v-for="(style, index) in papers" :key="index" :style="style" />
+      </span>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .success-mark { position: relative; display: grid; place-items: center; pointer-events: none; }
 .success-mark svg { width: 18px; height: 18px; stroke-width: 3; }
-.success-mark i { display: none; }
+.confetti-layer { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .success-mark svg { animation: stamp 180ms ease-out both; }
-  .success-mark i {
+  .confetti-layer {
+    display: block;
+    position: fixed;
+    inset: 0;
+    overflow: clip;
+    pointer-events: none;
+    z-index: calc(var(--z-toast) + 1);
+  }
+  .confetti-source { position: absolute; width: 0; height: 0; }
+  .confetti-source i {
     display: block;
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 4px;
-    height: 8px;
+    width: 5px;
+    height: 9px;
     border-radius: 1px;
     background: var(--paper);
-    animation: confetti 720ms var(--delay) both;
+    animation: confetti 760ms var(--delay) both;
   }
-  .success-mark i:nth-of-type(3n) { width: 5px; height: 5px; border-radius: 50%; }
+  .confetti-source i:nth-of-type(3n) { width: 5px; height: 5px; border-radius: 50%; }
 }
 @keyframes stamp {
   from { transform: scale(.65); }

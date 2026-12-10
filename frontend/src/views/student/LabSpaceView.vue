@@ -333,7 +333,7 @@ function statusDotColor(dev: Device): string {
 
         <!-- 底部设备速选列表（便于键盘操作与快速切换） -->
         <div class="quick-strip panel" aria-label="实验室设备快速切换">
-          <div class="quick-strip__list">
+          <div class="quick-strip__list horizontal-scroll">
             <button
               v-for="dev in filteredDevices"
               :key="dev.id"
@@ -566,7 +566,7 @@ function statusDotColor(dev: Device): string {
 @media(max-width:600px){.view-lens{top:8px;right:8px}}
 .stage-meta{padding:9px 14px;border-radius:15px}
 .quick-chip.is-selected .quick-chip__code{color:var(--c-primary-active)}
-.quick-strip {background:linear-gradient(112deg,#c4dfd7,#e2eaec 65%,#d5dfed);border-radius:14px;padding:6px}
+.quick-strip {background:linear-gradient(112deg,#ced6f0,#eee8f1 65%,#f1dfce);border-radius:14px;padding:6px}
 @media(max-width:600px){.stage-meta{padding:6px 8px}}
 @media(max-width:700px){.plan-legend{display:none}}
 </style>

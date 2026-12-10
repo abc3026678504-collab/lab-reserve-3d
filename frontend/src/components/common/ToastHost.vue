@@ -29,13 +29,13 @@ const { toasts, dismiss } = useToast()
 <style scoped>
 .toast-host {
   position: fixed;
-  right: 24px;
+  right: min(24px, 4vw);
   bottom: 24px;
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: 360px;
+  width: min(360px, calc(100% - 32px));
   pointer-events: none;
 }
 .toast {
@@ -70,6 +70,7 @@ const { toasts, dismiss } = useToast()
   background: var(--tone-amber-bg);
   color: var(--tone-amber);
 }
+.toast--success { --entity-edge: var(--tone-teal); --entity-tint: #91d3b4; }
 .toast--success .toast__icon {
   background: #17695d;
   color: white;

@@ -1,35 +1,43 @@
 /* =========================================================
    LabSpace 设计变量（唯一来源）
-   浅色科研工作台：暖灰白底 · 石墨正文 · 低饱和青绿主色 · 琥珀提醒
+   浅色科研工作台：暖纸底 · 墨蓝导航 · 靛蓝操作 · 杏橙筛选
    ========================================================= */
 :root {
   /* 中性色 */
-  --c-bg: #f5f6f7;
-  --c-bg-sunken: #e9eced;
+  --c-bg: #f5f3ee;
+  --c-bg-sunken: #eae7e2;
   --c-surface: #ffffff;
-  --c-surface-2: #f8f9fa;
-  --c-surface-3: #edeff1;
-  --c-border: #dfe3e5;
-  --c-border-strong: #ced4d7;
-  --c-text: #192226;
-  --c-text-2: #545b61;
-  --c-text-3: #626e75;
+  --c-surface-2: #f9f8f5;
+  --c-surface-3: #eeedf2;
+  --c-border: #dbdbe1;
+  --c-border-strong: #c5c7d2;
+  --c-text: #202436;
+  --c-text-2: #485064;
+  --c-text-3: #5f6475;
   --c-text-inverse: #ffffff;
 
-  /* 主色：青绿 */
-  --c-primary: #136b62;
-  --c-primary-hover: #19685f;
-  --c-primary-active: #14564f;
-  --c-primary-soft: #e4f1ee;
-  --c-primary-softer: #f0f7f5;
-  --c-primary-ring: rgba(31, 122, 112, 0.28);
+  /* 主色：靛蓝 */
+  --c-primary: #46469e;
+  --c-primary-hover: #383987;
+  --c-primary-active: #30336f;
+  --c-primary-soft: #e8e8fa;
+  --c-primary-softer: #f2f2fc;
+  --c-primary-ring: rgba(76, 79, 172, 0.28);
 
-  --control-fill: #e5efea;
-  --control-hover: #d0e4da;
-  --control-edge: #71867c;
-  --control-ink: #25493d;
-  --control-muted-fill: #e6e9e7;
-  --control-muted-ink: #58655e;
+  --control-fill: #edf0f7;
+  --control-hover: #dbe0f1;
+  --control-edge: #778096;
+  --control-ink: #313c57;
+  --control-muted-fill: #e7e8ec;
+  --control-muted-ink: #595e6b;
+
+  --nav-bg: #20283e;
+  --nav-text: #e4e8f4;
+  --nav-secondary: #bcc3d7;
+  --nav-selected: #e4e6ff;
+  --filter-fill: linear-gradient(#ffebd3, #f3caa4);
+  --filter-edge: #a5683f;
+  --filter-ink: #58351e;
 
   /* 状态色调（文字色 / 浅底 / 边框） */
   --tone-teal: #1a7268;
@@ -52,8 +60,8 @@
   --tone-gray-bd: #d8d6cf;
 
   /* 场景底色 */
-  --c-scene-top: #eaf2ef;
-  --c-scene-bottom: #d6e2de;
+  --c-scene-top: #edf0f8;
+  --c-scene-bottom: #d5ddef;
 
   /* 字体：本机中文系统字体，不加载远程字体 */
   --font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei',

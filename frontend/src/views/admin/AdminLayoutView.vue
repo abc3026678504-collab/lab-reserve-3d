@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SakugaAction from '@/components/common/SakugaAction.vue'
 import { readableError } from '@/services/http'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import {
@@ -278,7 +279,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       <span class="edition-state">{{ dirty ? '草稿已保存' : '当前发布版本' }}</span>
       <div class="actions">
         <button class="btn" :disabled="!history.length || !!pending" @click="undo"><Undo2 />撤销</button>
-        <button class="btn btn--primary" :disabled="!dirty || !!pending" @click="publish">发布布局</button>
+        <SakugaAction :disabled="!dirty || !!pending" @click="publish">发布布局</SakugaAction>
       </div>
     </header>
     <div class="workbench">

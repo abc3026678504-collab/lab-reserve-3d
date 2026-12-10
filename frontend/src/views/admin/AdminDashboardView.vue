@@ -471,8 +471,8 @@ onMounted(refresh)
 .kpi-grid {
   padding: 12px;
   border-radius: 23px;
-  background: radial-gradient(ellipse at 12% 90%, #9dcac1, transparent 50%),
-    radial-gradient(ellipse at 85% 0%, #cad8ec, transparent 55%), #dce7e5;
+  background: radial-gradient(ellipse at 12% 90%, #b8adcf, transparent 50%),
+    radial-gradient(ellipse at 85% 0%, #efc499, transparent 55%), #e5e2ec;
 }
 .kpi--link:hover {outline:1px solid var(--c-primary);outline-offset:-1px}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.kpi-grid{background:var(--c-surface-3)}}

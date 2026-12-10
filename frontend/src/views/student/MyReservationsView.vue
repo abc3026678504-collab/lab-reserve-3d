@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SakugaAction from '@/components/common/SakugaAction.vue'
 import { usePage } from '@/composables/usePage'
 import { api } from '@/services/http'
 import { bookingWindow } from '@/services/labService'
@@ -198,16 +199,16 @@ function resetFilters() {
                 <StatusBadge :view="RESERVATION_STATUS[item.reservation.status]" />
               </td>
               <td class="cell-actions" @click.stop>
-                <button
+                <SakugaAction
                   v-if="STUDENT_ACTIONS[item.reservation.status]?.includes('checkIn')"
                   type="button"
-                  class="btn btn--sm btn--primary"
+                  class="compact"
                   :disabled="!!checkInRestriction(item) || !!busyAction"
                   :title="checkInRestriction(item) || undefined"
                   @click="runAction('checkIn', item.reservation.id, $event)"
                 >
                   {{ checkInRestriction(item) ? '不可签到' : '签到' }}
-                </button>
+                </SakugaAction>
                 <button
                   v-if="STUDENT_ACTIONS[item.reservation.status]?.includes('cancel')"
                   type="button"
@@ -274,15 +275,15 @@ function resetFilters() {
           </div>
 
           <div class="side-actions">
-            <button
+            <SakugaAction
               v-if="STUDENT_ACTIONS[selected.reservation.status]?.includes('checkIn')"
               type="button"
-              class="btn btn--primary btn--block"
+              class="btn--block"
               :disabled="!!checkInRestriction(selected) || !!busyAction"
               @click="runAction('checkIn', selected.reservation.id, $event)"
             >
               <CircleCheck aria-hidden="true" />{{ checkInRestriction(selected) || '签到使用' }}
-            </button>
+            </SakugaAction>
             <button
               v-if="STUDENT_ACTIONS[selected.reservation.status]?.includes('cancel')"
               type="button"

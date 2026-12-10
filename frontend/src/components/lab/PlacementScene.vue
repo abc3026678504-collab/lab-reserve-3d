@@ -182,7 +182,7 @@ onMounted(() => {
   host.value!.appendChild(canvas)
   canvas.setAttribute('aria-label', '实验室三维布置画布')
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
-  scene.background = new THREE.Color('#e4ebe9')
+  scene.background = new THREE.Color('#e4e8f3')
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc5c6ba, 2))
   const light = new THREE.DirectionalLight(0xfff5df, 2)
   light.position.set(3, 9, 5)

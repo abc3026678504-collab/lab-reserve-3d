@@ -370,7 +370,7 @@ function slotEntry(slotId: string) {
 }
 .detail__head {padding:20px;background:white}.detail__name{font-size:22px;letter-spacing:-.025em;line-height:1.28}.detail__meta-row{margin-bottom:8px}.detail__body{padding:16px 20px;gap:22px}.slot-list{gap:0;border:1px solid var(--c-border);border-radius:12px;overflow:hidden}.slot-row{border:0;border-bottom:1px solid var(--c-border);border-radius:0;min-height:36px;padding:7px 12px}.slot-row:last-child{border:0}.detail__foot{background:white;padding:12px 20px;gap:2px}.detail__foot .btn--primary{height:40px;border-radius:12px}
 @media(max-width:1080px){.detail{height:auto}.detail__body{overflow:visible}}
-.detail {background: radial-gradient(ellipse at 96% 2%,#b8d6cf 0,transparent 26%),var(--c-surface)}
+.detail {background: radial-gradient(ellipse at 96% 2%,#cad4ed 0,transparent 26%),var(--c-surface)}
 .detail__head {margin:10px 10px 0;border-radius:14px;padding:14px}
 .detail__body {background:var(--c-surface)}
 .slot-list {gap:4px;overflow:visible;border:0}

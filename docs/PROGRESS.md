@@ -221,3 +221,11 @@ Vue 已接入登录、角色路由、用户管理、设备台账、预约审批�
 - 预约提交、批准、签到、标记已修复、恢复设备可用及发布布局，在服务器确认后显示勾和少量彩纸，并在触发按钮处绘制一圈放射线和碎片。取消、拒绝、报修提交和校验失败沿用普通反馈。减少动态效果时保留勾与结果文字。
 - 学生和管理员的三维／平面切换共用滑块。实验室选择和学生预约、管理员审批、设备、工单的状态筛选使用随标签宽度与换行位置移动的选中底色。滑块根据 MicroKit 的 Glide Pill Tabs 适配 Vue，按钮调用本地 Sakuga VFX 的 burst 和 shards。两份 MIT 许可证随前端分发。[滑块原始组件](https://github.com/henriquegpb/microkit/tree/bb223d1db8d60a22a5d5ddb9f9c5174718e200d9/components/interactions/glide-pill-tabs) · [按钮原始组件](https://github.com/finktheartist/sakuga-vfx/tree/58e1fae697fde98957d4bdad21e9ae8184bed7bf/button)
 - 在独立 MySQL 验收库中，通过 Computer Use 点击学生提交、管理员批准和学生取消。确认空用途只显示校验提示，取消没有彩纸，动效层不接收鼠标事件。启用减少动态效果后再次提交，成功勾和文字正常显示，粒子画布未创建。两条测试预约均已取消。两种桌面尺寸实测双角色空间切换和状态筛选，390×844 下实测实验室标签换行后的选中位置。前端类型检查和生产构建通过。
+
+### 空间切换、横向滚动与按钮反馈 · 2026-12-10
+
+- 实验室空间和管理员布局页的「3D／平面」切换保留滑动选中底色，并将 MicroKit 的弹簧跟随动效适配到外圈暖色高光。设备快捷列表、宽表格、放大后的平面图在内容超宽时显示可拖动的原生横条。[Cursor Edge Glow Button](https://microkit.co/components/cursor-edge-glow-button) · [Glide Pill Tabs](https://microkit.co/components/glide-pill-tabs)
+- 导航使用深蓝，表单主操作使用靛蓝，标签选中底色使用暖杏色，选中行使用淡紫毛玻璃。设备和工单状态继续以语义色和文字标识。
+- 登录成功时，七色小礼花从鼠标点击处散开，用键盘提交时从登录按钮中心散开。提交预约、批准等正向操作在服务器确认后触发 Sakuga 原版白色描边按钮和彩色粒子。取消、失败及减少动态效果模式保留文字反馈。[Sakuga VFX 按钮源码](https://github.com/finktheartist/sakuga-vfx/tree/58e1fae697fde98957d4bdad21e9ae8184bed7bf/button)
+- Computer Use 实测点击切换三维与平面，移动指针后暖色高光随之换边。在 390×844 窗口用鼠标将设备栏从开头拖至图形工作站，再拖回首台数控铣床，读取到的横向滚动位置依次为 0、1126、0 像素。空间切换和拖动过程中浏览器无控制台错误。
+- 检查了 1440×900、1366×768 和 390×844 的页面布局。隔离验收库实测学生和管理员登录、学生提交预约、管理员批准、学生取消，以及点击和键盘登录的礼花起点、减少动态效果时的反馈。两条验收预约均已取消。运行 `npm --prefix frontend run build`，Vue TypeScript 检查和 Vite 生产构建通过。

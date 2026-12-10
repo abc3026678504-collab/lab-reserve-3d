@@ -63,7 +63,7 @@ function shortName(value: string) {
 </script>
 <template>
   <div class="frame">
-    <div class="scroll" ref="viewport">
+    <div class="scroll horizontal-scroll" ref="viewport">
       <svg
         class="drawing"
         :width="width * zoom"
@@ -95,8 +95,8 @@ function shortName(value: string) {
         >
           <circle
             r="9"
-            :fill="tag.device.id === selectedId ? '#285e53' : '#fff'"
-            stroke="#507669"
+            :fill="tag.device.id === selectedId ? 'var(--c-primary-active)' : '#fff'"
+            stroke="#666b97"
             stroke-width="1.2"
           />
           <component
@@ -105,7 +105,7 @@ function shortName(value: string) {
             y="-6.3"
             width="12.6"
             height="12.6"
-            :color="tag.device.id === selectedId ? 'white' : '#365f52'"
+            :color="tag.device.id === selectedId ? 'white' : '#414a72'"
           />
         </g>
         <g
@@ -179,11 +179,11 @@ function shortName(value: string) {
   display: block;
 }
 .leader {
-  stroke: #7b9389;
+  stroke: #8a90a3;
   stroke-width: 1.25;
 }
 .leader.chosen {
-  stroke: #216555;
+  stroke: var(--c-primary);
   stroke-width: 2;
 }
 .tag,
@@ -197,17 +197,17 @@ function shortName(value: string) {
 .tag .name {
   font-size: 13px;
   font-weight: 650;
-  fill: #233a2f;
+  fill: var(--c-text);
 }
 .tag .state {
   font-size: 11px;
-  fill: #475b50;
+  fill: var(--c-text-2);
 }
 .tag.chosen rect,
 .tag:hover rect,
 .tag:focus-visible rect {
-  fill: #e6f2e9;
-  stroke: #376d55;
+  fill: var(--c-primary-soft);
+  stroke: var(--c-primary);
   stroke-width: 1.8;
 }
 .controls {
@@ -219,7 +219,7 @@ function shortName(value: string) {
   gap: 2px;
   font-size: 11px;
   background: #fffefa;
-  border: 1px solid #c4d2c8;
+  border: 1px solid var(--c-border-strong);
   border-radius: 8px;
 }
 .controls button {

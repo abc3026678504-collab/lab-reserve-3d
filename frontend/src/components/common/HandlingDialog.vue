@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import SakugaAction from '@/components/common/SakugaAction.vue'
 import { readableError } from '@/services/http'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BaseDialog from './BaseDialog.vue'
 import { api } from '@/services/http'
-import { feedbackPoint, useToast } from '@/composables/useToast'
+import { captureSubmitClick, feedbackPoint, useToast } from '@/composables/useToast'
 const props = defineProps<{ action: string; id: string }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const labels: Record<string, string> = {
@@ -26,6 +27,7 @@ const completed: Record<string, string> = {
   available: '设备已恢复可用',
   disable: '设备已停用',
 }
+const positiveAction = computed(() => ['approve', 'resolve', 'available'].includes(props.action))
 const note = ref(''),
   strategy = ref('CANCEL'),
   busy = ref(false),
@@ -41,6 +43,7 @@ watch(
 async function save(event: SubmitEvent) {
   if (busy.value) return
   const origin = feedbackPoint(event)
+  const positive = positiveAction.value
   busy.value = true
   try {
     const id = encodeURIComponent(props.id),
@@ -58,7 +61,6 @@ async function save(event: SubmitEvent) {
         note: note.value,
         strategy: strategy.value,
       })
-    const positive = ['approve', 'resolve', 'available'].includes(action)
     useToast().show({ kind: positive ? 'success' : 'info', title: completed[action], origin })
     emit('saved')
     emit('close')
@@ -76,7 +78,7 @@ async function save(event: SubmitEvent) {
     :width="450"
     @close="!busy && emit('close')"
   >
-    <form class="handling" @submit.prevent="save">
+    <form class="handling" @click.capture="captureSubmitClick" @submit.prevent="save">
       <p v-if="action === 'confirm'">确认后，设备将进入维修状态。请选择怎样处理已有预约。</p>
       <label v-if="action === 'confirm'">
         如何处理已有预约
@@ -95,7 +97,10 @@ async function save(event: SubmitEvent) {
         ></textarea>
       </label>
       <p v-if="error" role="alert">{{ error }}</p>
-      <button class="btn btn--primary" :disabled="busy">
+      <SakugaAction v-if="positiveAction" type="submit" :disabled="busy">
+        {{ busy ? '正在保存…' : labels[action] }}
+      </SakugaAction>
+      <button v-else class="btn btn--primary" :disabled="busy">
         {{ busy ? '正在保存…' : labels[action] }}
       </button>
     </form>
@@ -110,4 +115,5 @@ async function save(event: SubmitEvent) {
 .handling {
   padding: 18px 24px 24px;
 }
+.handling > :deep(.sakuga-action) { justify-self: end; }
 </style>
