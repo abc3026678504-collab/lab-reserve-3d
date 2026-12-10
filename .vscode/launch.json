@@ -1,0 +1,38 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "启动后端 Spring Boot",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "./mvnw spring-boot:run",
+      "windows": { "command": ".\\mvnw.cmd spring-boot:run" },
+      "cwd": "${workspaceFolder}/backend",
+      "env": { "DB_PASSWORD": "${input:dbPassword}" }
+    },
+    {
+      "name": "启动前端 Vue3 (Vite)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev",
+      "windows": { "command": "npm.cmd run dev" },
+      "cwd": "${workspaceFolder}/frontend"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "一键启动前后端",
+      "configurations": ["启动后端 Spring Boot", "启动前端 Vue3 (Vite)"],
+      "stopAll": true,
+      "presentation": { "order": 1 }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "dbPassword",
+      "type": "promptString",
+      "description": "请输入本机 MySQL 密码",
+      "password": true
+    }
+  ]
+}

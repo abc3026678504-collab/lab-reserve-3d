@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-Phase 4 已接通真实登录、设备预约、审批与签到、报修、图片上传、用户管理、统计看板和空间布置。学生与管理员通过各自的账号进入系统，业务记录与布局保存在 MySQL。
+系统已接通真实登录、设备预约、审批与签到、报修、图片上传、用户管理、统计看板和空间布置。学生与管理员通过各自的账号进入系统，业务记录与布局保存在 MySQL。
 
 初始台账有六间实验室、29 台设备。除智能制造 A201 和电子创新 B302，还包括生物显微 C203、基础化学 D204、食品检测 E105 和物理光学 F301。学生可切换三维与平面图，点击器材或外围标签查看用途、规格和可约时段。
 
@@ -38,16 +38,28 @@ docs/
 
 ## 启动后端
 
-在项目根目录操作。首次安装时，以拥有建库权限的账号打开 MySQL 客户端，执行 `SOURCE backend/src/main/resources/db/schema.sql`。**该脚本会重建九张项目表，仅在初始化或有意重置演示库时运行。** 后端启动不会自动执行脚本。样例日期相对初始化当天生成。
+在项目根目录打开 PowerShell，运行 `mysql --default-character-set=utf8mb4 -u root -p` 并输入本机 MySQL 密码。**仅在新装或明确需要重置演示库时**，将下面两行一起复制到同一个 MySQL 客户端。第一行选择 `lab_reserve_db` 并重建九张表，第二行补齐四间学科实验室和十二台器材。
 
-新库建好后，在同一 MySQL 会话执行 `SOURCE backend/src/main/resources/db/subject_labs.sql` 添加学科实验室。升级已有库时，只需选择项目库并运行这个增量脚本。脚本跳过已存在的房间，保留其台账、布局版本、预约和报修记录。
+```sql
+SOURCE backend/src/main/resources/db/schema.sql
+SOURCE backend/src/main/resources/db/subject_labs.sql
+```
 
-在 PowerShell 中选择 JDK 8，确保 Maven 可用，然后运行：
+已有项目库升级时，先执行 `USE lab_reserve_db;`，再单独执行第二行。增量脚本跳过已存在的房间，保留布局与业务记录。样例日期在建库时生成。
+
+### IDE 按 F5 启动
+
+1. 安装 JDK 8、Node.js、MySQL 8。令 `JAVA_HOME` 指向 JDK 8，在打开 IDE 的终端用 `backend\mvnw.cmd -v` 确认输出为 Java 1.8。仓库附 Maven 3.9.9 启动脚本，首次运行需要联网下载并校验 Maven 和项目依赖。
+2. 在根目录执行 `npm.cmd --prefix frontend ci`，再用 Trae 或 VS Code 打开包含 `.vscode` 的项目根目录。
+3. 在“运行和调试”选择“一键启动前后端”，按 **F5**。点击顶部的 MySQL 密码输入框，输入并回车。IDE 通过后端进程的 `DB_PASSWORD` 环境变量传入凭据。两个单独启动项也可以分别运行。
+4. 等待后端终端出现 `Started LabReserveApplication`，打开前端终端显示的 Local 地址，通常为 `http://localhost:5173`。点击停止可结束组合启动。上述流程使用 IDE 内置 JavaScript 调试终端执行 Maven 和 Vite，Java 源码断点调试需另配 Java 调试器。
+
+单独从 PowerShell 启动后端时，从项目根目录执行：
 
 ```powershell
 cd backend
 $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host '本机 MySQL 密码' -AsSecureString)).Password
-mvn spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
 
 默认数据库为 `127.0.0.1:3306/lab_reserve_db`，用户为 `root`。可设置 `DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USER` 覆盖。本机数据库密码通过环境变量传入。
@@ -114,7 +126,7 @@ mvn spring-boot:run
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -132,3 +144,7 @@ npm run preview     # 预览生产构建产物
 页面预览截图位于 `docs/previews/`，设计执行说明见 `docs/DESIGN-NOTES.md`，阶段验证与交接细节见 `docs/PROGRESS.md`。
 
 GitHub 仓库：[lab-reserve-3d](https://github.com/abc3026678504-collab/lab-reserve-3d)。
+
+## Phase 5 验收与答辩
+
+[测试报告](docs/TEST-REPORT.md) 提供独立测试库的初始化命令、JUnit 结果、真实页面走查和修复记录。[Skill 与 MCP 答辩指南](docs/AI-SKILL-MCP-GUIDE.md) 包含可复现的工具配置、概念问答和现场演示顺序。[项目验收 Skill](.agents/skills/lab-reserve-verifier/SKILL.md) 定义联调检查步骤。

@@ -33,7 +33,8 @@ public class UserService {
                 .eq(role != null, SysUser::getRole, role).eq(enabled != null, SysUser::getEnabled, enabled);
         if (StringUtils.hasText(keyword)) {
             String term = keyword.trim();
-            query.and(part -> part.like(SysUser::getUsername, term).or().like(SysUser::getName, term));
+            query.and(part -> part.like(SysUser::getUsername, term).or().like(SysUser::getName, term)
+                    .or().like(SysUser::getAffiliation, term));
         }
         query.orderByDesc(SysUser::getCreatedAt).orderByAsc(SysUser::getId);
         return users.selectPage(new Page<>(page, size), query).convert(UserView::from);

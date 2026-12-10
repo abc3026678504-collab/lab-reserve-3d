@@ -125,20 +125,6 @@ export interface RepairTicket {
 
 /* ---------- 视图辅助类型（服务层组装，非后端 DTO） ---------- */
 
-export interface DemoUser {
-  id: string
-  name: string
-  role: 'STUDENT' | 'ADMIN'
-  /** 显示用的组织信息，虚构 */
-  affiliation: string
-}
-
-export interface DemoClock {
-  date: string
-  time: string
-  timezone: 'Asia/Shanghai'
-}
-
 export interface LabLayoutItem {
   id?: string
   kind: 'BENCH' | 'DESK' | 'CHAIR' | 'CABINET' | 'PLANT' | 'WHITEBOARD' | 'SINK' | 'SHELF'
@@ -176,9 +162,4 @@ export interface DashboardSummary {
     capacity: number
     status: Record<DeviceStatus, number>
   }[]
-}
-
-export interface DemoActionResult {
-  demo: true
-  message: string
 }

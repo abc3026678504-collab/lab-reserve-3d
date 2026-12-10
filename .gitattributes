@@ -12,3 +12,5 @@
 *.jpg binary
 *.webp binary
 *.glb binary
+mvnw text eol=lf
+mvnw.cmd text eol=crlf

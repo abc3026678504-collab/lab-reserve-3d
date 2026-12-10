@@ -134,7 +134,10 @@ onMounted(async () => {
             >
               <td class="mono">{{ dev.code }}</td>
               <td>
-                <div class="cell-main">{{ dev.name }}</div>
+                <div class="cell-main device-name">
+                  {{ dev.name }}
+                  <span v-if="dev.stored" class="storage-tag">已收纳</span>
+                </div>
                 <div class="cell-sub">{{ dev.model }}</div>
               </td>
               <td>{{ labMap.get(dev.laboratoryId)?.room ?? dev.laboratoryId }}</td>
@@ -213,6 +216,21 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.device-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.storage-tag {
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  padding: 0 0.35rem;
+  color: var(--c-text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .split-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;

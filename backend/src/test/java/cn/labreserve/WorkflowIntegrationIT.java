@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.Collections;
@@ -16,7 +17,8 @@ import java.util.Map;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties="lab.scheduling-enabled=false")
+@SpringBootTest
+@ActiveProfiles("integration")
 @Transactional
 class WorkflowIntegrationIT {
     private static final String STUDENT="stu-demo-01", DEVICE="dev-a201-p01";
@@ -118,6 +120,28 @@ class WorkflowIntegrationIT {
         assertTrue(jdbc.queryForObject("SELECT review_note FROM reservation WHERE id='approved'",String.class).contains("签到"));
     }
     private int advance(String time) { return new ReservationMaintenance(jdbc,at(time),policy).advance(); }
+
+    @Test void bookingRejectsBothConflictsThenProgressesFromApprovalToCompletion() {
+        Booking input = new Booking();
+        input.setDeviceId(DEVICE);
+        input.setDate(date);
+        input.setSlotIds(Collections.singletonList("slot-2"));
+        input.setPurpose("设备操作验收");
+        ReservationService morning = bookings("09:00");
+        String id = morning.create(STUDENT, input).get(0).get("id").toString();
+        assertEquals("PENDING", state(id));
+        assertEquals("该设备时段已被预约", assertThrows(BizException.class,
+                () -> morning.create("stu-demo-02", input)).getMessage());
+        input.setDeviceId(newDevice(false).getId());
+        assertEquals("您在该时段已有其他预约", assertThrows(BizException.class,
+                () -> morning.create(STUDENT, input)).getMessage());
+        morning.review(id, "adm-demo-01", true, null);
+        assertEquals("APPROVED", state(id));
+        bookings("10:00").studentAction(id, STUDENT, true);
+        assertEquals("IN_USE", state(id));
+        advance("12:00");
+        assertEquals("COMPLETED", state(id));
+    }
 
     @Test void bookingClosesAtStartAndApprovalRechecksNewBlocks() {
         Booking input=new Booking();
