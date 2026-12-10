@@ -125,7 +125,7 @@ onMounted(async () => {
               <th>设备状态</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody v-spring-list>
             <tr
               v-for="dev in filtered"
               :key="dev.id"

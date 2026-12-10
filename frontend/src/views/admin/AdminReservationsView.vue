@@ -106,7 +106,7 @@ const selected = computed(
               <th class="cell-actions">操作</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody v-spring-list>
             <tr
               v-for="item in filtered"
               :key="item.reservation.id"

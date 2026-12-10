@@ -389,21 +389,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             {{ t }}<small v-if="t === '已收纳'"> {{ stored.length }}</small>
           </button>
         </div>
-        <div v-if="tab === '家具'" class="tile-grid">
+        <div v-if="tab === '家具'" v-spring-list class="tile-grid">
           <button v-for="(v, k) in furniture" :key="k" class="tile entity-glass"
             :aria-pressed="catalogSelection === k" @click="addFurniture(k)">
             <component :is="icons[k]" /><b>{{ v[0] }}</b
             ><small>{{ v[1] }} × {{ v[2] }} m</small>
           </button>
         </div>
-        <div v-else-if="tab === '设备'" class="tile-grid">
+        <div v-else-if="tab === '设备'" v-spring-list class="tile-grid">
           <button v-for="d in deviceTemplates" :key="d.id" class="tile entity-glass"
             :aria-pressed="catalogSelection === d.id" @click="addDevice(d)">
             <CircuitBoard /><b>{{ d.name.replace(/\s*\d+\s*号$/, '') }}</b
             ><small>{{ d.position.y ? '台面设备' : '落地设备' }}</small>
           </button>
         </div>
-        <div v-else-if="stored.length" class="tile-grid">
+        <div v-else-if="stored.length" v-spring-list class="tile-grid">
           <button v-for="d in stored" :key="d.id" class="tile entity-glass"
             :aria-pressed="pending?.id === d.id" @click="begin(equipment(d))">
             <Package /><b>{{ d.name }}</b

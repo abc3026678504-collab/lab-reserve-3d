@@ -88,7 +88,7 @@ function slotEntry(slotId: string) {
           </div>
 
           <div v-else-if="availabilityError" role="alert">{{ availabilityError }} <button class="btn" @click="emit('retry')">重新加载时段</button></div>
-          <div v-else class="slot-list">
+          <div v-else v-spring-list class="slot-list">
             <button
               v-for="ts in timeSlots"
               :key="ts.id"

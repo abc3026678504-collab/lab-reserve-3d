@@ -284,7 +284,7 @@ async function onSubmit() {
         compact
       />
 
-      <div v-else class="ticket-list">
+      <div v-else v-spring-list class="ticket-list">
         <article v-for="item in myTickets" :key="item.ticket.id" class="ticket-card">
           <div class="ticket-card__head">
             <div>

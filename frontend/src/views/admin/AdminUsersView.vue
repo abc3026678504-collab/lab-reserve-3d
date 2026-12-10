@@ -116,7 +116,7 @@ async function save() {
               <th>状态</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody v-spring-list>
             <tr
               v-for="u in records"
               :key="u.id"

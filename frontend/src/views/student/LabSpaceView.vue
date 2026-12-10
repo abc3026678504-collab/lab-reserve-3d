@@ -333,7 +333,7 @@ function statusDotColor(dev: Device): string {
 
         <!-- 底部设备速选列表（便于键盘操作与快速切换） -->
         <div class="quick-strip panel" aria-label="实验室设备快速切换">
-          <div class="quick-strip__list horizontal-scroll">
+          <div v-spring-list class="quick-strip__list horizontal-scroll">
             <button
               v-for="dev in filteredDevices"
               :key="dev.id"

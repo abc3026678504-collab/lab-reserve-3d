@@ -157,7 +157,7 @@ onMounted(refresh)
                 <th class="cell-actions">审批</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody v-spring-list>
               <tr
                 v-for="item in pendingList.slice(0, 5)"
                 :key="item.reservation.id"
@@ -216,7 +216,7 @@ onMounted(refresh)
           compact
         />
 
-        <ul v-else class="repair-list">
+        <ul v-else v-spring-list class="repair-list">
           <li
             v-for="item in activeRepairs"
             :key="item.ticket.id"
@@ -258,7 +258,7 @@ onMounted(refresh)
         </RouterLink>
       </div>
 
-      <div class="lab-board">
+      <div v-spring-list class="lab-board">
         <div v-for="lab in summary.labs" :key="lab.laboratoryId" class="lab-card">
           <div class="lab-card__head">
             <h3>{{ lab.name }}</h3>

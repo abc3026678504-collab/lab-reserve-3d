@@ -496,3 +496,63 @@
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .shell .topbar, .stage .stage-legend {background: #fff; backdrop-filter: none;}
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-spring-list] > * {
+    animation: spring-list-enter 430ms var(--entry-delay, 0ms) backwards;
+  }
+  /* Anchor the right edge of wide table rows to avoid a temporary scrollbar. */
+  tbody[data-spring-list] > tr {
+    --enter-x: 1%;
+    --enter-scale: .99;
+    --rebound-x: -.17%;
+    --rebound-scale: 1.0017;
+    transform-origin: left center;
+  }
+}
+@keyframes spring-list-enter {
+  0% {
+    opacity: .7;
+    translate: var(--enter-x, 10px) 0;
+    scale: var(--enter-scale, 1) 1;
+    animation-timing-function: cubic-bezier(.18,.72,.3,1);
+  }
+  62% {
+    opacity: 1;
+    translate: var(--rebound-x, -1.6px) 0;
+    scale: var(--rebound-scale, 1) 1;
+    animation-timing-function: ease-out;
+  }
+  84% { translate: .35px 0; scale: 1 1; }
+  100% { translate: 0 0; scale: 1 1; }
+}
+
+/* Clip a rotating gradient to the rounded perimeter, keeping its center transparent. */
+.flow-rim {
+  position: absolute;
+  z-index: 3;
+  inset: var(--rim-inset, 0);
+  padding: var(--rim-width, 2px);
+  overflow: hidden;
+  container-type: size;
+  border-radius: inherit;
+  pointer-events: none;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.flow-rim::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(143cqw, 143cqh);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: var(--rim-gradient);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flow-rim::before { animation: flow-rim-turn var(--rim-period, 9s) linear infinite; }
+}
+@keyframes flow-rim-turn { to { transform: rotate(1turn); } }
+@media (forced-colors: active) {
+  .flow-rim { display: none; }
+}

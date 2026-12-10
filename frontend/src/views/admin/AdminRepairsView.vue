@@ -112,7 +112,7 @@ const selected = computed(
               <th>状态</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody v-spring-list>
             <tr
               v-for="item in filtered"
               :key="item.ticket.id"
