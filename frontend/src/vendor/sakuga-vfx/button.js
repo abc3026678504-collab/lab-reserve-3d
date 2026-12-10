@@ -36,7 +36,7 @@ class SakugaButton extends fx.Base {
       this.sq = squashy(b, { low: 0.72, wide: 0.3 });
       b.addEventListener('click', () => { this.sq.s.x = Math.min(this.sq.s.x, 0.8); this.sq.s.v += 4; const c = at(b, 1, 0); ticks(c.x - 8, c.y - 4, { dir: -1.05, n: 3, r: 5, len: 17, fan: 0.36, life: 0.5 }); });
     } else {
-      this.sq = squashy(b, { low: 0.5, wide: 0.24 }); this.back = this.backLayer();
+      this.sq = squashy(b, { low: 0.5, wide: 0.24 });
       b.addEventListener('pointerdown', () => { if (b.disabled || fx.calm || this.hasAttribute('manual-impact')) return; const c = at(b); ticks(c.x, c.y - c.h / 2 - 6, { dir: -Math.PI / 2, n: 3, r: 4, len: 14, fan: 0.5 }); wob(c.x - c.w / 2 - 6, c.y, { dir: -1, r: 10, life: 0.3 }); wob(c.x + c.w / 2 + 6, c.y, { dir: 1, r: 10, life: 0.3 }); lines(c.x, c.y + c.h / 2 + 10, { n: 3, dir: 0, len: 16, spread: 0.1, life: 0.25 }); });
       b.addEventListener('click', () => { if (!this.hasAttribute('manual-impact')) this.impact(); });
     }
@@ -48,6 +48,9 @@ class SakugaButton extends fx.Base {
     this.wake();
     const b = this.b, sq = this.sq, c = at(b), n = ++this.seq; this.ok.to = 0; this.ok.x = 0;
     sq.s.x = Math.min(sq.s.x, 0.6); sq.pop.x = 1.24; sq.tilt.x = -5; b.classList.add('inv'); later(190, () => b.classList.remove('inv'));
+    // Keep the burst behind the button without extending the page or table scroll area.
+    this.back ||= this.backLayer();
+    this.back.c.hidden = false;
     burst(c.x, c.y, { r: 98, spikes: 17, life: 0.48, layer: this.back }); shards(c.x, c.y, { n: 11, speed: 260, size: 9, life: 0.95, arc: 6.28, grav: 300 });
       for (const [dx, dy] of [[-1, -0.5], [1, -1], [-1, 0.9], [1, 1]]) puff(c.x + dx * (c.w / 2 + 6), c.y + dy * 26, { size: rnd(12, 16), n: 5, vx: dx * 46, vy: dy * 30 - 6, life: rnd(0.75, 1.05) });
       sfx('don', c.x + 10, c.y - 84, { size: 176, rot: -0.12, life: 1.05 }); ticks(c.x - 96, c.y - 70, { dir: -2.4, n: 2, r: 4, len: 22, life: 0.45 }); ticks(c.x + 110, c.y - 60, { dir: -0.7, n: 2, r: 4, len: 22, life: 0.45 });
@@ -132,6 +135,10 @@ function tick(dt) {
     L.live = L.live.filter((p) => !p.dead && (p.t += dt) < p.life);
     for (const p of L.live) { g.save(); p.draw(p.t / p.life, p.t, dt); g.restore(); }
     L.dirty = L.live.length > 0;
+    if (L !== front && !L.dirty) {
+      L.c.hidden = true;
+      L.c.width = L.c.height = 1;
+    }
   }
 }
 
@@ -302,7 +309,7 @@ function squashy(el, { low = 0.82, k = 520, d = 15, wide = 0.55 } = {}) {
 const BASE_CSS = `:host{display:inline-block;position:relative;isolation:isolate;vertical-align:middle;color:var(--sk-ink);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 :host([hidden]){display:none}*{box-sizing:border-box}button,input{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:2.5px solid var(--sk-acc);outline-offset:3px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-canvas.back{position:absolute;left:-160px;top:-160px;width:calc(100% + 320px);height:calc(100% + 320px);pointer-events:none;z-index:-1}`;
+canvas.back{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}`;
 // The base for every component: a shadow root built on first connect, one frame callback on the shared clock while it is on the page.
 class Base extends HTMLElement {
   constructor() { super(); this.root = this.attachShadow({ mode: 'open', delegatesFocus: !!this.constructor.delegates }); if (this.constructor.formAssociated) this.internals = this.attachInternals(); }
@@ -310,14 +317,18 @@ class Base extends HTMLElement {
     // a component built from its <option>s waits until the parser has read them
     if (!this.ready && this.constructor.fromChildren && document.readyState === 'loading') { if (!this.waiting) { this.waiting = true; document.addEventListener('DOMContentLoaded', () => { this.waiting = false; if (this.isConnected) this.connectedCallback(); }, { once: true }); } return; }
     if (!this.ready) { this.ready = true; this.root.innerHTML = `<style>${BASE_CSS}${this.constructor.css || ''}</style>${this.render()}`; this.setup(); }
-    if (this.back && !layers.includes(this.back)) layers.push(this.back);
     this.tickFn ||= (dt) => this.frame(dt); this.wake();
   }
   wake() { if (this.isConnected && this.tickFn) { frames.add(this.tickFn); start(); } }
   sleep() { frames.delete(this.tickFn); }
   disconnectedCallback() {
     this.sleep();
-    if (this.back) { this.back.live = []; const index = layers.indexOf(this.back); if (index >= 0) layers.splice(index, 1); }
+    if (this.back) {
+      this.back.c.remove();
+      const index = layers.indexOf(this.back);
+      if (index >= 0) layers.splice(index, 1);
+      this.back = null;
+    }
   }
   $(s) { return this.root.querySelector(s); }
   $$(s) { return [...this.root.querySelectorAll(s)]; }
