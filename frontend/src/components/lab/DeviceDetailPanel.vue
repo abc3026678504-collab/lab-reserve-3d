@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { currentUser } from '@/services/authService'
 import { computed } from 'vue'
 import { CalendarPlus, MapPin, Wrench, TriangleExclamationPoint, Info } from '@lucide/vue'
 import type { Device, DeviceAvailability, SlotStatus, TimeSlot } from '@/types/domain'
-import { DEVICE_STATUS, SLOT_STATUS } from '@/constants/status'
+import { displayNote, DEVICE_STATUS, SLOT_STATUS } from '@/constants/status'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { formatDateLabel } from '@/utils/date'
 
@@ -10,12 +11,14 @@ const props = defineProps<{
   device: Device | null
   availability: DeviceAvailability | null
   availabilityLoading: boolean
+  availabilityError: string
   timeSlots: TimeSlot[]
   selectedDate: string
   activeSlotId: string
 }>()
 
 const emit = defineEmits<{
+  retry: []
   reserve: [device: Device, initialSlotId?: string]
   reportRepair: [device: Device]
 }>()
@@ -69,7 +72,7 @@ function slotEntry(slotId: string) {
           <TriangleExclamationPoint aria-hidden="true" />
           <div>
             <strong>{{ device.status === 'MAINTENANCE' ? '设备维护中，暂不可预约' : '设备已停用' }}</strong>
-            <p v-if="device.statusNote">{{ device.statusNote }}</p>
+            <p v-if="device.statusNote">{{ displayNote(device.statusNote) }}</p>
           </div>
         </div>
 
@@ -77,13 +80,14 @@ function slotEntry(slotId: string) {
         <section class="section">
           <div class="section__head">
             <h3>{{ formatDateLabel(selectedDate) }} 时段</h3>
-            <span class="section__sub">点击可约时段直接预约</span>
+            <span class="section__sub">{{ currentUser?.role === 'STUDENT' ? '点击可约时段直接预约' : '查看各时段的预约情况' }}</span>
           </div>
 
           <div v-if="availabilityLoading" class="slot-skeletons" aria-busy="true">
             <div v-for="i in 5" :key="i" class="skeleton" style="height: 36px"></div>
           </div>
 
+          <div v-else-if="availabilityError" role="alert">{{ availabilityError }} <button class="btn" @click="emit('retry')">重新加载时段</button></div>
           <div v-else class="slot-list">
             <button
               v-for="ts in timeSlots"
@@ -94,7 +98,7 @@ function slotEntry(slotId: string) {
                 `is-${(slotEntry(ts.id)?.status ?? 'UNAVAILABLE').toLowerCase()}`,
                 { 'is-focus': ts.id === activeSlotId },
               ]"
-              :disabled="slotEntry(ts.id)?.status !== 'AVAILABLE'"
+              :disabled="currentUser?.role!=='STUDENT' || slotEntry(ts.id)?.status !== 'AVAILABLE'"
               @click="emit('reserve', device, ts.id)"
             >
               <span class="slot-row__time num">{{ ts.startTime }}–{{ ts.endTime }}</span>
@@ -135,8 +139,8 @@ function slotEntry(slotId: string) {
         <button
           type="button"
           class="btn action-sweep btn--primary btn--block"
-          :disabled="!canReserve"
-          :title="canReserve ? '选择日期与时段提交预约申请' : '当前设备本体不可预约'"
+          :disabled="currentUser?.role!=='STUDENT' || !canReserve"
+          :title="canReserve ? '选择日期与时段提交预约申请' : '这台设备暂时无法预约'"
           @click="emit('reserve', device)"
         >
           <CalendarPlus aria-hidden="true" />
@@ -145,7 +149,7 @@ function slotEntry(slotId: string) {
         <button
           type="button"
           class="btn btn--ghost btn--block"
-          @click="emit('reportRepair', device)"
+          v-if="currentUser?.role==='STUDENT'" @click="emit('reportRepair', device)"
         >
           <Wrench aria-hidden="true" />
           发现异常？提交报修

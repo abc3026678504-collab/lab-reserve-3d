@@ -366,6 +366,15 @@ const KIND_SPEC: Record<DeviceModelKind, KindSpec> = {
   POWER_SUPPLY: { footprint: 0.24, height: 0.18 },
   LOGIC_ANALYZER: { footprint: 0.32, height: 0.24 },
   SOLDERING: { footprint: 0.46, height: 0.5 },
+  MICROSCOPE: { footprint: 0.38, height: 0.66 },
+  STEREOSCOPE: { footprint: 0.38, height: 0.57 },
+  BALANCE: { footprint: 0.37, height: 0.45 },
+  PH_METER: { footprint: 0.36, height: 0.55 },
+  STIRRER: { footprint: 0.32, height: 0.35 },
+  REFRACTOMETER: { footprint: 0.28, height: 0.19 },
+  COLORIMETER: { footprint: 0.3, height: 0.32 },
+  OPTICAL_BENCH: { footprint: 0.82, height: 0.53 },
+  LUX_METER: { footprint: 0.28, height: 0.14 },
 }
 
 /** 设备材质工厂：每台设备独立材质，便于单独调整 */
@@ -595,6 +604,89 @@ function buildSoldering(g: THREE.Group, d: DM) {
   boxAt(g, 0.12, 0.006, 0.09, d.make('#2f6b4a'), 0.0, 0.004, 0.1)
 }
 
+function microscopeStand(g: THREE.Group, d: DM) {
+  boxAt(g, 0.42, 0.06, 0.38, d.body, 0, 0, 0)
+  cylAt(g, 0.032, 0.042, 0.44, d.metal, 0, 0.06, -0.12)
+  boxAt(g, 0.28, 0.025, 0.22, d.bodyDark, 0, 0.17, 0.03)
+}
+
+function buildMicroscope(g: THREE.Group, d: DM) {
+  microscopeStand(g, d)
+  boxAt(g, 0.14, 0.12, 0.28, d.body, 0, 0.41, -0.02)
+  for (const x of [-0.05, 0.05]) {
+    cylAt(g, 0.032, 0.035, 0.12, d.bodyDark, x, 0.5, 0.02).rotation.x = 0.35
+    cylAt(g, 0.023, 0.021, 0.1, d.metal, x, 0.32, 0.06)
+  }
+}
+
+function buildStereoscope(g: THREE.Group, d: DM) {
+  microscopeStand(g, d)
+  boxAt(g, 0.24, 0.09, 0.28, d.accent, 0, 0.35, -0.02)
+  for (const x of [-0.075, 0.075]) {
+    cylAt(g, 0.045, 0.036, 0.14, d.bodyDark, x, 0.42, 0.06).rotation.x = 0.45
+  }
+  cylAt(g, 0.055, 0.05, 0.075, d.metal, 0, 0.28, 0.06)
+}
+
+function buildBalance(g: THREE.Group, d: DM) {
+  boxAt(g, 0.46, 0.09, 0.42, d.body, 0, 0, 0)
+  boxAt(g, 0.18, 0.01, 0.06, d.screen, 0, 0.09, 0.16)
+  cylAt(g, 0.11, 0.11, 0.025, d.metal, 0, 0.09, -0.035)
+  boxAt(g, 0.34, 0.31, 0.29, d.glass, 0, 0.09, -0.035)
+  boxAt(g, 0.35, 0.022, 0.3, d.bodyDark, 0, 0.4, -0.035)
+}
+
+function buildPhMeter(g: THREE.Group, d: DM) {
+  boxAt(g, 0.27, 0.12, 0.29, d.body, -0.105, 0, 0)
+  boxAt(g, 0.19, 0.015, 0.1, d.screen, -0.105, 0.12, 0)
+  cylAt(g, 0.105, 0.11, 0.025, d.bodyDark, 0.15, 0, -0.06)
+  cylAt(g, 0.014, 0.014, 0.46, d.metal, 0.17, 0.025, -0.12)
+  boxAt(g, 0.055, 0.036, 0.2, d.accent, 0.17, 0.44, -0.035)
+  cylAt(g, 0.018, 0.014, 0.28, d.bodyDark, 0.17, 0.19, 0.055)
+}
+
+function buildStirrer(g: THREE.Group, d: DM) {
+  boxAt(g, 0.38, 0.1, 0.34, d.accent, 0, 0, 0)
+  cylAt(g, 0.145, 0.145, 0.02, d.body, 0, 0.1, -0.015)
+  cylAt(g, 0.09, 0.08, 0.18, d.glass, 0, 0.12, -0.015)
+  cylAt(g, 0.029, 0.029, 0.018, d.bodyDark, 0.11, 0.038, 0.17).rotation.x = Math.PI / 2
+}
+
+function buildRefractometer(g: THREE.Group, d: DM) {
+  boxAt(g, 0.32, 0.125, 0.29, d.accent, 0, 0, 0)
+  cylAt(g, 0.071, 0.075, 0.023, d.metal, 0, 0.125, -0.056)
+  cylAt(g, 0.043, 0.043, 0.005, d.glass, 0, 0.148, -0.056)
+  boxAt(g, 0.17, 0.008, 0.063, d.screen, 0, 0.125, 0.075)
+}
+
+function buildColorimeter(g: THREE.Group, d: DM) {
+  cylAt(g, 0.12, 0.15, 0.085, d.bodyDark, 0, 0, 0)
+  boxAt(g, 0.235, 0.22, 0.27, d.body, 0, 0.085, 0)
+  boxAt(g, 0.145, 0.008, 0.09, d.screen, 0, 0.305, 0)
+}
+
+function buildOpticalBench(g: THREE.Group, d: DM) {
+  boxAt(g, 1.45, 0.08, 0.24, d.bodyDark, 0, 0, 0)
+  for (const x of [-0.5, 0, 0.5]) {
+    boxAt(g, 0.17, 0.04, 0.28, d.accent, x, 0.08, 0)
+    cylAt(g, 0.023, 0.023, 0.23, d.metal, x, 0.12, 0)
+  }
+  boxAt(g, 0.11, 0.15, 0.17, d.bodyDark, -0.5, 0.29, 0)
+  const lens = cylAt(g, 0.13, 0.13, 0.025, d.glass, 0, 0.36, 0)
+  lens.rotation.z = Math.PI / 2
+  const rim = mesh(new THREE.TorusGeometry(0.13, 0.013, 8, 24), d.metal, 0, lens.position.y, 0)
+  rim.rotation.y = Math.PI / 2
+  g.add(rim)
+  boxAt(g, 0.024, 0.25, 0.24, d.body, 0.5, 0.24, 0)
+}
+
+function buildLuxMeter(g: THREE.Group, d: DM) {
+  boxAt(g, 0.17, 0.075, 0.28, d.accent, -0.09, 0, 0)
+  boxAt(g, 0.12, 0.008, 0.09, d.screen, -0.09, 0.075, -0.04)
+  cylAt(g, 0.065, 0.075, 0.05, d.bodyDark, 0.105, 0, -0.015)
+  g.add(mesh(new THREE.SphereGeometry(0.048, 16, 12), d.body, 0.105, 0.052, -0.015))
+}
+
 const BUILDERS: Record<DeviceModelKind, (g: THREE.Group, d: DM) => void> = {
   PRINTER: buildPrinter,
   RESIN_PRINTER: buildResinPrinter,
@@ -607,6 +699,15 @@ const BUILDERS: Record<DeviceModelKind, (g: THREE.Group, d: DM) => void> = {
   POWER_SUPPLY: buildPowerSupply,
   LOGIC_ANALYZER: buildLogicAnalyzer,
   SOLDERING: buildSoldering,
+  MICROSCOPE: buildMicroscope,
+  STEREOSCOPE: buildStereoscope,
+  BALANCE: buildBalance,
+  PH_METER: buildPhMeter,
+  STIRRER: buildStirrer,
+  REFRACTOMETER: buildRefractometer,
+  COLORIMETER: buildColorimeter,
+  OPTICAL_BENCH: buildOpticalBench,
+  LUX_METER: buildLuxMeter,
 }
 
 export function buildDevice(device: Device): DeviceVisual {

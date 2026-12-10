@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, type Component } from 'vue'
+import { computed, type Component } from 'vue'
 import {
   Boxes,
   Grid2x2,
@@ -9,11 +9,10 @@ import {
   ListChecks,
   Map,
   Wrench,
-  LogOut,
+  Users,
 } from '@lucide/vue'
 import BrandMark from '@/components/common/BrandMark.vue'
-import { useDemoRole } from '@/composables/useDemoRole'
-import { getDashboardSummary } from '@/services'
+import { currentUser } from '@/services/authService'
 
 interface NavItem {
   to: string
@@ -22,18 +21,8 @@ interface NavItem {
   count?: number
 }
 
-const { role } = useDemoRole()
-const pending = ref<number | null>(null)
-const activeRepairs = ref<number | null>(null)
-
-onMounted(async () => {
-  const s = await getDashboardSummary()
-  pending.value = s.pendingReservations
-  activeRepairs.value = s.activeRepairs.open + s.activeRepairs.inProgress
-})
-
 const groups = computed<{ title: string; items: NavItem[] }[]>(() =>
-  role.value === 'STUDENT'
+  currentUser.value?.role === 'STUDENT'
     ? [
         {
           title: '学生',
@@ -49,19 +38,26 @@ const groups = computed<{ title: string; items: NavItem[] }[]>(() =>
           title: '管理',
           items: [
             { to: '/admin', label: '工作台', icon: LayoutDashboard },
-            { to: '/admin/reservations', label: '预约审批', icon: ListChecks, count: pending.value ?? undefined },
-            { to: '/admin/repairs', label: '报修工单', icon: ClipboardList, count: activeRepairs.value ?? undefined },
+            { to: '/admin/reservations', label: '预约审批', icon: ListChecks },
+            { to: '/admin/repairs', label: '报修工单', icon: ClipboardList },
+            { to: '/admin/users', label: '用户管理', icon: Users },
             { to: '/admin/devices', label: '设备管理', icon: Boxes },
           ],
         },
-        { title: '空间', items: [{ to: '/admin/layout', label: '空间布置', icon: Grid2x2 }, { to: '/lab', label: '实验室空间', icon: Map }] },
+        {
+          title: '空间',
+          items: [
+            { to: '/admin/layout', label: '空间布置', icon: Grid2x2 },
+            { to: '/lab', label: '实验室空间', icon: Map },
+          ],
+        },
       ],
 )
 </script>
 
 <template>
   <aside class="sidebar" aria-label="主导航">
-    <RouterLink to="/" class="brand" title="返回演示入口">
+    <RouterLink to="/" class="brand" title="返回首页">
       <BrandMark :size="30" />
       <span class="brand__text">
         <strong>LabSpace</strong>
@@ -86,19 +82,6 @@ const groups = computed<{ title: string; items: NavItem[] }[]>(() =>
       </div>
     </nav>
 
-    <div class="sidebar__foot">
-      <div class="demo-note">
-        <span class="demo-note__dot" aria-hidden="true"></span>
-        <p>
-          <strong>演示模式</strong>
-          页面数据均为虚构，所有提交不会写入服务器。
-        </p>
-      </div>
-      <RouterLink to="/" class="nav__item nav__item--muted">
-        <LogOut class="nav__icon" aria-hidden="true" />
-        <span class="nav__label">返回演示入口</span>
-      </RouterLink>
-    </div>
   </aside>
 </template>
 

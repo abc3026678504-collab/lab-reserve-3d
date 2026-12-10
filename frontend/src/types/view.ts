@@ -6,13 +6,13 @@ import type { Device, Laboratory, RepairTicket, Reservation, TimeSlot } from './
  */
 export interface ReservationRecord {
   reservation: Reservation
-  device: Device
-  laboratory: Laboratory
+  device: Pick<Device,'id'|'name'|'code'|'status'|'stored'> & {deleted:boolean}
+  laboratory: Pick<Laboratory,'id'|'name'|'room'>
   slot: TimeSlot
 }
 
 export interface RepairRecord {
   ticket: RepairTicket
-  device: Device
-  laboratory: Laboratory
+  device: Pick<Device,'id'|'name'|'code'|'status'|'stored'> & {deleted:boolean}
+  laboratory: Pick<Laboratory,'id'|'name'|'room'>
 }

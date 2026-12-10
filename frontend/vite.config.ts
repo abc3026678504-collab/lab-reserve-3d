@@ -1,6 +1,21 @@
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type ProxyOptions } from 'vite'
 import vue from '@vitejs/plugin-vue'
+
+const target = process.env.LAB_API_ORIGIN || 'http://127.0.0.1:8080'
+const backendProxy: ProxyOptions = {
+  target,
+  changeOrigin: true,
+  configure(proxy) {
+    proxy.on('proxyReq', (upstream, request) => {
+      // 浏览器访问 Vite 同源路径时，向 Spring 保留同源语义。
+      const origin = request.headers.origin
+      if (origin === 'http://' + request.headers.host || origin === 'https://' + request.headers.host) {
+        upstream.setHeader('Origin', new URL(target).origin)
+      }
+    })
+  },
+}
 
 export default defineConfig({
   plugins: [vue()],
@@ -10,6 +25,10 @@ export default defineConfig({
     },
   },
   server: {
+    proxy: {
+      '/api': backendProxy,
+      '/uploads': backendProxy,
+    },
     port: 5173,
     strictPort: false,
   },

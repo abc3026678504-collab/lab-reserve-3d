@@ -4,9 +4,9 @@
 
 ## 当前状态
 
-已完成**阶段 A：前端美术设计与视觉实现**（由反重力 Antigravity 交付），包含可运行的 Vue 3 + TypeScript + Vite 5 前端原型、轻量 Three.js 实验室 3D 场景与二维平面降级视图、学生端与管理端全套核心页面及集中模拟数据。
+Phase 4 已接通真实登录、设备预约、审批与签到、报修、图片上传、用户管理、统计看板和空间布置。学生与管理员通过各自的账号进入系统，业务记录与布局保存在 MySQL。
 
-后端 Phase 1～3 已实现登录、用户管理、台账、空间布置、预约审批与签到、维修联动及统计看板。现有 Vue 页面使用演示数据和本地布局，Phase 4 将页面接入这些接口。
+初始台账有六间实验室、29 台设备。除智能制造 A201 和电子创新 B302，还包括生物显微 C203、基础化学 D204、食品检测 E105 和物理光学 F301。学生可切换三维与平面图，点击器材或外围标签查看用途、规格和可约时段。
 
 ## 开始工作
 
@@ -18,7 +18,7 @@
 ## 目录
 
 ```text
-frontend/                 前端，当前由反重力负责设计实现
+frontend/                 Vue 前端、业务服务与实验室场景
 backend/                  Spring Boot 后端及数据库初始化脚本
 docs/
   PRODUCT.md              产品边界与后续业务要求
@@ -39,6 +39,8 @@ docs/
 ## 启动后端
 
 在项目根目录操作。首次安装时，以拥有建库权限的账号打开 MySQL 客户端，执行 `SOURCE backend/src/main/resources/db/schema.sql`。**该脚本会重建九张项目表，仅在初始化或有意重置演示库时运行。** 后端启动不会自动执行脚本。样例日期相对初始化当天生成。
+
+新库建好后，在同一 MySQL 会话执行 `SOURCE backend/src/main/resources/db/subject_labs.sql` 添加学科实验室。升级已有库时，只需选择项目库并运行这个增量脚本。脚本跳过已存在的房间，保留其台账、布局版本、预约和报修记录。
 
 在 PowerShell 中选择 JDK 8，确保 Maven 可用，然后运行：
 
@@ -104,7 +106,7 @@ mvn spring-boot:run
 
 签到与取消窗口在 `application.yml` 的 `lab.booking` 下配置。定时任务每分钟整点推进到期记录，时段开始仍待批、超过签到截止仍未签到时记为 EXPIRED，使用中到时结束记为 COMPLETED，并保留系统说明。已有项目库直接运行即可。
 
-Phase 4 接入 `labService.ts` 时，`GET /laboratories/{id}/layout` 的 `data` 是 Room，给 `LabSpaceView.vue` 的 `getLabLayout(id)` 返回 `data.layout`。
+前端通过 `GET /booking-policy` 获取签到与取消窗口。预约和工单列表随记录返回设备名称、编号和所属实验室，已删除设备的记录仍可查看。
 
 ## 启动与交付
 
@@ -116,7 +118,7 @@ npm install
 npm run dev
 ```
 
-启动后默认访问 `http://localhost:5173/`（演示入口），也可直接进入学生空间 `http://localhost:5173/lab` 或管理员工作台 `http://localhost:5173/admin`。如需强制查看二维平面降级视图，访问 `http://localhost:5173/lab?view=plan`。
+启动后默认访问 `http://localhost:5173/`（登录页），也可直接进入学生空间 `http://localhost:5173/lab` 或管理员工作台 `http://localhost:5173/admin`。如需强制查看二维平面降级视图，访问 `http://localhost:5173/lab?view=plan`。
 
 常用命令：
 

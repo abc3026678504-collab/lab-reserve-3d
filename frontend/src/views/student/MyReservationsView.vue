@@ -1,24 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { usePage } from '@/composables/usePage'
+import { api } from '@/services/http'
+import { bookingWindow } from '@/services/labService'
+import PageControls from '@/components/common/PageControls.vue'
+
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  CalendarDays,
-  CircleCheck,
-  CircleX,
-  Inbox,
-  MapPin,
-  Search,
-  SearchX,
-  Wrench,
-} from '@lucide/vue'
-import type { ReservationStatus } from '@/types/domain'
+import { CalendarDays, CircleCheck, CircleX, Inbox, MapPin, Search, SearchX, Wrench } from '@lucide/vue'
 import type { ReservationRecord } from '@/types/view'
-import { RESERVATION_STATUS } from '@/constants/status'
+import { displayNote, RESERVATION_STATUS } from '@/constants/status'
 import {
-  DEMO_STUDENT_ACTIONS,
-  checkInRestriction,
-  listMyReservations,
-  reservationActionDemo,
+  STUDENT_ACTIONS,
+  checkInRestriction as checkWindow,
+  type BookingPolicy,
+  listReservations,
+  studentAction,
 } from '@/services'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -30,60 +26,80 @@ type FilterKey = 'ALL' | 'ACTIVE' | 'PENDING' | 'APPROVED' | 'COMPLETED' | 'ENDE
 const router = useRouter()
 const toast = useToast()
 
-const records = ref<ReservationRecord[]>([])
-const loading = ref(true)
 const filter = ref<FilterKey>('ALL')
 const query = ref('')
 const selectedId = ref<string | null>(null)
 const busyAction = ref<string | null>(null)
 
-const FILTERS: { key: FilterKey; label: string; match: (s: ReservationStatus) => boolean }[] = [
-  { key: 'ALL', label: '全部', match: () => true },
-  { key: 'ACTIVE', label: '待使用/使用中', match: (s) => s === 'IN_USE' || s === 'APPROVED' },
-  { key: 'PENDING', label: '待审批', match: (s) => s === 'PENDING' },
-  { key: 'COMPLETED', label: '已完成', match: (s) => s === 'COMPLETED' },
-  {
-    key: 'ENDED',
-    label: '取消/拒绝/过期',
-    match: (s) => s === 'CANCELLED' || s === 'REJECTED' || s === 'EXPIRED',
-  },
-]
+const FILTERS = [
+  { key: 'ALL', label: '全部', statuses: '' },
+  { key: 'ACTIVE', label: '待使用/使用中', statuses: 'APPROVED,IN_USE' },
+  { key: 'PENDING', label: '待审批', statuses: 'PENDING' },
+  { key: 'COMPLETED', label: '已完成', statuses: 'COMPLETED' },
+  { key: 'ENDED', label: '取消/拒绝/过期', statuses: 'CANCELLED,REJECTED,EXPIRED' },
+] as const
 
-function countFor(key: FilterKey) {
-  const f = FILTERS.find((x) => x.key === key)!
-  return records.value.filter((r) => f.match(r.reservation.status)).length
-}
-
-const filtered = computed(() => {
-  const f = FILTERS.find((x) => x.key === filter.value)!
-  const q = query.value.trim().toLowerCase()
-  return records.value.filter((r) => {
-    if (!f.match(r.reservation.status)) return false
-    if (!q) return true
-    return (
-      r.device.name.toLowerCase().includes(q) ||
-      r.device.code.toLowerCase().includes(q) ||
-      r.reservation.purpose.toLowerCase().includes(q) ||
-      r.laboratory.room.toLowerCase().includes(q)
-    )
-  })
-})
-
+const {
+  records: filtered,
+  page,
+  pages,
+  total,
+  loading,
+  error,
+  refresh,
+} = usePage(
+  (page) =>
+    listReservations(true, {
+      page,
+      size: 8,
+      keyword: query.value.trim(),
+      statuses: FILTERS.find((item) => item.key === filter.value)?.statuses,
+    }),
+  [query, filter],
+)
 const selected = computed(
   () => filtered.value.find((r) => r.reservation.id === selectedId.value) ?? filtered.value[0] ?? null,
 )
 
+const policy = ref<BookingPolicy | null>(null)
+const now = ref(Date.now())
+let offset = 0,
+  timer: number
 onMounted(async () => {
-  records.value = await listMyReservations()
-  selectedId.value = records.value[0]?.reservation.id ?? null
-  loading.value = false
+  timer = window.setInterval(() => {
+    now.value = Date.now() + offset
+  }, 1000)
+  const [settings, windowInfo] = await Promise.all([
+    api<BookingPolicy>('/booking-policy'),
+    bookingWindow(),
+  ])
+  offset = Date.parse(windowInfo.serverTime) - Date.now()
+  now.value = Date.now() + offset
+  policy.value = settings
 })
-
+onBeforeUnmount(() => clearInterval(timer))
+function checkInRestriction(row: ReservationRecord) {
+  return checkWindow(row, now.value, policy.value)
+}
+function cannotCancel(row: ReservationRecord) {
+  if (row.reservation.status !== 'APPROVED') return false
+  return (
+    !policy.value ||
+    now.value >
+      Date.parse(row.reservation.date + 'T' + row.slot.startTime + ':00+08:00') -
+        policy.value.cancellationMinutes * 60000
+  )
+}
 async function runAction(action: 'cancel' | 'checkIn', id: string) {
-  busyAction.value = `${action}:${id}`
-  const res = await reservationActionDemo(action, id)
-  busyAction.value = null
-  toast.demo(res.message)
+  if (busyAction.value) return
+  busyAction.value = id
+  try {
+    await studentAction(id, action)
+    toast.show({ kind: 'info', title: action === 'cancel' ? '预约已取消' : '签到成功' })
+    await refresh()
+  } finally {
+    busyAction.value = null
+  }
 }
 
 function resetFilters() {
@@ -107,7 +123,6 @@ function resetFilters() {
             @click="filter = item.key"
           >
             {{ item.label }}
-            <span class="segmented__count num">{{ countFor(item.key) }}</span>
           </button>
         </div>
 
@@ -125,12 +140,13 @@ function resetFilters() {
         </div>
       </div>
 
-      <div v-if="loading" class="loading-box" aria-busy="true">
+      <div v-if="error" role="alert" class="panel__body">{{ error }} <button class="btn" @click="refresh">重试</button></div>
+      <div v-else-if="loading" class="loading-box" aria-busy="true">
         <div v-for="i in 5" :key="i" class="skeleton" style="height: 44px"></div>
       </div>
 
       <EmptyState
-        v-else-if="records.length === 0"
+        v-else-if="total === 0 && filter === 'ALL' && !query"
         :icon="Inbox"
         title="还没有预约记录"
         description="前往实验室空间选择设备与时段，即可发起预约申请。"
@@ -181,26 +197,26 @@ function resetFilters() {
               </td>
               <td class="cell-actions" @click.stop>
                 <button
-                  v-if="DEMO_STUDENT_ACTIONS[item.reservation.status]?.includes('checkIn')"
+                  v-if="STUDENT_ACTIONS[item.reservation.status]?.includes('checkIn')"
                   type="button"
                   class="btn btn--sm btn--primary"
-                  :disabled="!!checkInRestriction(item) || busyAction === `checkIn:${item.reservation.id}`"
+                  :disabled="!!checkInRestriction(item) || !!busyAction"
                   :title="checkInRestriction(item) || undefined"
                   @click="runAction('checkIn', item.reservation.id)"
                 >
                   {{ checkInRestriction(item) ? '不可签到' : '签到' }}
                 </button>
                 <button
-                  v-if="DEMO_STUDENT_ACTIONS[item.reservation.status]?.includes('cancel')"
+                  v-if="STUDENT_ACTIONS[item.reservation.status]?.includes('cancel')"
                   type="button"
                   class="btn btn--sm btn--ghost"
-                  :disabled="busyAction === `cancel:${item.reservation.id}`"
+                  :disabled="!!busyAction || cannotCancel(item)"
                   @click="runAction('cancel', item.reservation.id)"
                 >
                   取消
                 </button>
                 <span
-                  v-if="!DEMO_STUDENT_ACTIONS[item.reservation.status]?.length"
+                  v-if="!STUDENT_ACTIONS[item.reservation.status]?.length"
                   class="muted"
                   style="font-size: 12px"
                 >
@@ -211,6 +227,7 @@ function resetFilters() {
           </tbody>
         </table>
       </div>
+      <PageControls :page="page" :pages="pages" :total="total" @change="page=$event" />
     </section>
 
     <!-- 右侧详情面板 -->
@@ -249,40 +266,40 @@ function resetFilters() {
             <dd class="num">{{ selected.reservation.createdAt ?? '—' }}</dd>
           </dl>
 
-          <div v-if="selected.reservation.reviewNote" class="note-box">
+          <div v-if="selected.reservation.cancelReason || selected.reservation.reviewNote" class="note-box">
             <strong>审批 / 状态说明</strong>
-            <p>{{ selected.reservation.reviewNote }}</p>
+            <p>{{ displayNote(selected.reservation.cancelReason || selected.reservation.reviewNote) }}</p>
           </div>
 
           <div class="side-actions">
             <button
-              v-if="DEMO_STUDENT_ACTIONS[selected.reservation.status]?.includes('checkIn')"
+              v-if="STUDENT_ACTIONS[selected.reservation.status]?.includes('checkIn')"
               type="button"
               class="btn btn--primary btn--block"
-              :disabled="!!checkInRestriction(selected) || busyAction === `checkIn:${selected.reservation.id}`"
+              :disabled="!!checkInRestriction(selected) || !!busyAction"
               @click="runAction('checkIn', selected.reservation.id)"
             >
-              <CircleCheck aria-hidden="true" />{{ checkInRestriction(selected) || '签到使用（演示）' }}
+              <CircleCheck aria-hidden="true" />{{ checkInRestriction(selected) || '签到使用' }}
             </button>
             <button
-              v-if="DEMO_STUDENT_ACTIONS[selected.reservation.status]?.includes('cancel')"
+              v-if="STUDENT_ACTIONS[selected.reservation.status]?.includes('cancel')"
               type="button"
               class="btn btn--danger btn--block"
-              @click="runAction('cancel', selected.reservation.id)"
+              :disabled="!!busyAction || cannotCancel(selected)" @click="runAction('cancel', selected.reservation.id)"
             >
-              <CircleX aria-hidden="true" />取消此预约（演示）
+              <CircleX aria-hidden="true" />取消此预约
             </button>
             <button
               type="button"
               class="btn btn--block"
-              @click="router.push({ path: '/lab', query: { labId: selected.laboratory.id, deviceId: selected.device.id } })"
+              :disabled="selected.device.deleted" @click="router.push({ path: '/lab', query: { labId: selected.laboratory.id, deviceId: selected.device.id } })"
             >
               在实验室空间中查看
             </button>
             <button
               type="button"
               class="btn btn--ghost btn--block"
-              @click="router.push({ path: '/my/repairs', query: { deviceId: selected.device.id } })"
+              :disabled="selected.device.deleted" @click="router.push({ path: '/my/repairs', query: { deviceId: selected.device.id } })"
             >
               <Wrench aria-hidden="true" />该设备异常？去报修
             </button>

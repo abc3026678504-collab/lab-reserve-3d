@@ -1,76 +1,65 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { usePage } from '@/composables/usePage'
+import PageControls from '@/components/common/PageControls.vue'
+import HandlingDialog from '@/components/common/HandlingDialog.vue'
+const action = ref(''),
+  target = ref('')
+function openAction(next: string, id: string) {
+  action.value = next
+  target.value = id
+}
+
+import { computed, ref } from 'vue'
 import { CircleCheck, CircleX, ListChecks, Search, SearchX } from '@lucide/vue'
-import type { ReservationStatus } from '@/types/domain'
-import type { ReservationRecord } from '@/types/view'
-import { RESERVATION_STATUS } from '@/constants/status'
-import { listAdminReservations, reservationActionDemo } from '@/services'
+import { displayNote, RESERVATION_STATUS } from '@/constants/status'
+import { listReservations } from '@/services'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { useToast } from '@/composables/useToast'
 import { formatDateLabel } from '@/utils/date'
 
 type TabKey = 'ALL' | 'PENDING' | 'APPROVED' | 'IN_USE' | 'COMPLETED' | 'OTHER'
 
-const toast = useToast()
-
-const records = ref<ReservationRecord[]>([])
-const loading = ref(true)
-const tab = ref<TabKey>('PENDING')
-const query = ref('')
+const record = useRoute().query.record
+const tab = ref<TabKey>(record ? 'ALL' : 'PENDING')
+const query = ref(typeof record === 'string' ? record : '')
 const selectedId = ref<string | null>(null)
 
-const TABS: { key: TabKey; label: string; match: (s: ReservationStatus) => boolean }[] = [
-  { key: 'PENDING', label: '待审批', match: (s) => s === 'PENDING' },
-  { key: 'ALL', label: '全部', match: () => true },
-  { key: 'APPROVED', label: '已批准', match: (s) => s === 'APPROVED' },
-  { key: 'IN_USE', label: '使用中', match: (s) => s === 'IN_USE' },
-  { key: 'COMPLETED', label: '已完成', match: (s) => s === 'COMPLETED' },
-  {
-    key: 'OTHER',
-    label: '取消/拒绝/过期',
-    match: (s) => s === 'CANCELLED' || s === 'REJECTED' || s === 'EXPIRED',
-  },
-]
+const TABS = [
+  { key: 'PENDING', label: '待审批', statuses: 'PENDING' },
+  { key: 'ALL', label: '全部', statuses: '' },
+  { key: 'APPROVED', label: '已批准', statuses: 'APPROVED' },
+  { key: 'IN_USE', label: '使用中', statuses: 'IN_USE' },
+  { key: 'COMPLETED', label: '已完成', statuses: 'COMPLETED' },
+  { key: 'OTHER', label: '取消/拒绝/过期', statuses: 'CANCELLED,REJECTED,EXPIRED' },
+] as const
 
-function countFor(key: TabKey) {
-  const t = TABS.find((x) => x.key === key)!
-  return records.value.filter((r) => t.match(r.reservation.status)).length
-}
-
-const filtered = computed(() => {
-  const t = TABS.find((x) => x.key === tab.value)!
-  const q = query.value.trim().toLowerCase()
-  return records.value.filter((r) => {
-    if (!t.match(r.reservation.status)) return false
-    if (!q) return true
-    return (
-      r.reservation.applicantName.toLowerCase().includes(q) ||
-      r.device.name.toLowerCase().includes(q) ||
-      r.device.code.toLowerCase().includes(q) ||
-      r.reservation.purpose.toLowerCase().includes(q)
-    )
-  })
-})
-
+const {
+  records: filtered,
+  page,
+  pages,
+  total,
+  loading,
+  error,
+  refresh,
+} = usePage(
+  (page) =>
+    listReservations(false, {
+      page,
+      size: 8,
+      keyword: query.value.trim(),
+      statuses: TABS.find((item) => item.key === tab.value)?.statuses,
+    }),
+  [query, tab],
+)
 const selected = computed(
   () => filtered.value.find((r) => r.reservation.id === selectedId.value) ?? filtered.value[0] ?? null,
 )
-
-onMounted(async () => {
-  records.value = await listAdminReservations()
-  selectedId.value = filtered.value[0]?.reservation.id ?? null
-  loading.value = false
-})
-
-async function review(action: 'approve' | 'reject', id: string) {
-  const res = await reservationActionDemo(action, id)
-  toast.demo(res.message)
-}
 </script>
 
 <template>
   <div class="split-page">
+    <HandlingDialog :action="action" :id="target" @close="action=''" @saved="refresh" />
     <section class="panel list-panel">
       <div class="toolbar">
         <div class="segmented" role="tablist" aria-label="按审批状态筛选">
@@ -84,7 +73,6 @@ async function review(action: 'approve' | 'reject', id: string) {
             @click="tab = item.key"
           >
             {{ item.label }}
-            <span class="segmented__count num">{{ countFor(item.key) }}</span>
           </button>
         </div>
 
@@ -96,7 +84,8 @@ async function review(action: 'approve' | 'reject', id: string) {
         </div>
       </div>
 
-      <div v-if="loading" class="loading-box" aria-busy="true">
+      <div v-if="error" role="alert" class="panel__body">{{ error }} <button class="btn" @click="refresh">重试</button></div>
+      <div v-else-if="loading" class="loading-box" aria-busy="true">
         <div v-for="i in 6" :key="i" class="skeleton" style="height: 44px"></div>
       </div>
 
@@ -142,10 +131,10 @@ async function review(action: 'approve' | 'reject', id: string) {
               <td><StatusBadge :view="RESERVATION_STATUS[item.reservation.status]" /></td>
               <td class="cell-actions" @click.stop>
                 <template v-if="item.reservation.status === 'PENDING'">
-                  <button type="button" class="btn btn--sm btn--primary" @click="review('approve', item.reservation.id)">
+                  <button type="button" class="btn btn--sm btn--primary" @click="openAction('approve', item.reservation.id)">
                     批准
                   </button>
-                  <button type="button" class="btn btn--sm btn--ghost" @click="review('reject', item.reservation.id)">
+                  <button type="button" class="btn btn--sm btn--ghost" @click="openAction('reject', item.reservation.id)">
                     拒绝
                   </button>
                 </template>
@@ -155,6 +144,7 @@ async function review(action: 'approve' | 'reject', id: string) {
           </tbody>
         </table>
       </div>
+      <PageControls :page="page" :pages="pages" :total="total" @change="page=$event" />
     </section>
 
     <aside class="panel side-panel" aria-label="审批详情">
@@ -191,25 +181,25 @@ async function review(action: 'approve' | 'reject', id: string) {
             <dd class="num">{{ selected.reservation.createdAt ?? '—' }}</dd>
           </dl>
 
-          <div v-if="selected.reservation.reviewNote" class="note-box">
+          <div v-if="selected.reservation.cancelReason || selected.reservation.reviewNote" class="note-box">
             <strong>备注</strong>
-            <p>{{ selected.reservation.reviewNote }}</p>
+            <p>{{ displayNote(selected.reservation.cancelReason || selected.reservation.reviewNote) }}</p>
           </div>
 
           <div v-if="selected.reservation.status === 'PENDING'" class="side-actions">
             <button
               type="button"
               class="btn btn--primary btn--block"
-              @click="review('approve', selected.reservation.id)"
+              @click="openAction('approve', selected.reservation.id)"
             >
-              <CircleCheck aria-hidden="true" />批准预约（演示）
+              <CircleCheck aria-hidden="true" />批准预约
             </button>
             <button
               type="button"
               class="btn btn--danger btn--block"
-              @click="review('reject', selected.reservation.id)"
+              @click="openAction('reject', selected.reservation.id)"
             >
-              <CircleX aria-hidden="true" />拒绝预约（演示）
+              <CircleX aria-hidden="true" />拒绝预约
             </button>
           </div>
         </div>

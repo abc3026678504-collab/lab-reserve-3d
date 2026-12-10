@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readableError } from '@/services/http'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import {
   Armchair,
@@ -18,15 +19,8 @@ import {
   Waves,
   X,
 } from '@lucide/vue'
-import { listLaboratories } from '@/services'
-import {
-  deviceTemplates,
-  readEdition,
-  roomOptions,
-  storageRestriction,
-  writeEdition,
-  type Room,
-} from '@/services/roomStore'
+import { listLaboratories, listDevices } from '@/services'
+import { type Edition, readEdition, writeEdition, type Room } from '@/services/roomStore'
 import type { Device, LabLayoutItem, Laboratory } from '@/types/domain'
 import { useToast } from '@/composables/useToast'
 import {
@@ -53,9 +47,19 @@ const icons = {
   SHELF: ShelvingUnit,
 }
 const labs = ref<Laboratory[]>([])
-const labId = ref(roomOptions[0])
-const edition = shallowRef(readEdition(labId.value))
-const room = shallowRef<Room>(edition.value.draft ?? edition.value.published)
+const labId = ref('')
+const edition = shallowRef<Edition>()
+const room = shallowRef<Room>()
+const catalog = ref<Device[]>([])
+const loadError = ref('')
+const deviceTemplates = computed(() => {
+  const templates = new Map<string, Device>()
+  for (const device of catalog.value) {
+    const name = device.name.replace(/\s*\d+\s*号$/, '')
+    if (!templates.has(name)) templates.set(name, device)
+  }
+  return [...templates.values()]
+})
 const pending = shallowRef<Piece | null>(null)
 const history = shallowRef<Room[]>([])
 const notice = ref('')
@@ -65,8 +69,8 @@ const snap = ref(true)
 const tab = ref<'家具' | '设备' | '已收纳'>('家具')
 const scene = ref<InstanceType<typeof PlacementScene>>()
 const toast = useToast()
-const objects = computed(() => pieces(room.value))
-const selected = computed(() => pending.value && placement(room.value, objects.value, pending.value))
+const objects = computed(() => pieces(room.value!))
+const selected = computed(() => pending.value && placement(room.value!, objects.value, pending.value))
 const preview = computed(() => {
   const group = selected.value?.group ?? []
   return [...objects.value.filter((o) => !group.some((p) => p.id === o.id)), ...group].sort(
@@ -74,20 +78,29 @@ const preview = computed(() => {
   )
 })
 const active = computed(() => selected.value?.group[0] ?? null)
-const stored = computed(() => room.value.devices.filter((d) => room.value.stored.includes(d.id)))
-const dirty = computed(() => JSON.stringify(room.value) !== JSON.stringify(edition.value.published))
+const stored = computed(() => room.value!.devices.filter((d) => room.value!.stored.includes(d.id)))
+const dirty = computed(() => JSON.stringify(room.value!) !== JSON.stringify(edition.value!.published))
 const selectedInRoom = computed(() => objects.value.find((o) => o.id === pending.value?.id))
 const error = computed(() => {
   if (selected.value?.reason) return selected.value.reason
   if (pending.value?.device && !pending.value.name.trim()) return '请输入设备名称'
   return ''
 })
-function switchLab(id: string) {
-  labId.value = id
-  edition.value = readEdition(id)
-  room.value = edition.value.draft ?? edition.value.published
-  history.value = []
-  cancel()
+let switchRequest = 0
+async function switchLab(id: string) {
+  const version = ++switchRequest
+  loadError.value = ''
+  try {
+    const next = await readEdition(id)
+    if (version !== switchRequest) return
+    labId.value = id
+    edition.value = next
+    room.value = edition.value!.draft ?? edition.value!.published
+    history.value = []
+    cancel()
+  } catch (cause) {
+    if (version === switchRequest) loadError.value = readableError(cause)
+  }
 }
 function cancel() {
   pending.value = null
@@ -118,7 +131,7 @@ function addDevice(template: Device) {
       id,
       code,
       laboratoryId: labId.value,
-      name: template.modelKind === 'WORKSTATION' ? '图形工作站' : template.name.replace(/\s*\d+\s*号$/, ''),
+      name: template.name.replace(/\s*\d+\s*号$/, ''),
       status: 'AVAILABLE',
       statusNote: undefined,
       position: { ...template.position, x: 0, z: 0, rotationY: 0 },
@@ -154,24 +167,26 @@ function updateSpec(index: number, e: Event) {
 }
 async function save(next: Room, publish = false) {
   try {
-    const revision = await writeEdition(next, edition.value.revision, publish)
+    const revision = await writeEdition(next, edition.value!.revision, publish)
     if (next.layout.laboratoryId !== labId.value) return false
-    edition.value = publish ? { revision, published: next } : { ...edition.value, revision, draft: next }
+    edition.value = publish
+      ? { revision, published: next }
+      : { ...edition.value!, revision, draft: next }
     room.value = next
     cancel()
     return true
   } catch (e) {
-    notice.value = e instanceof Error ? e.message : '保存失败，请检查浏览器存储。'
+    notice.value = readableError(e)
     return false
   }
 }
 async function commit(next: Room) {
-  const before = room.value
+  const before = room.value!
   if (await save(next)) history.value = [...history.value.slice(-29), before]
 }
 function confirm() {
   if (!selected.value || error.value) return
-  commit(put(room.value, selected.value.group))
+  commit(put(room.value!, selected.value.group))
 }
 function remove() {
   const p = selectedInRoom.value
@@ -181,16 +196,11 @@ function remove() {
     return
   }
   if (p.device) {
-    const reason = storageRestriction(p.id)
-    if (reason) {
-      notice.value = reason
-      return
-    }
-    commit({ ...room.value, stored: [...room.value.stored, p.id] })
+    commit({ ...room.value!, stored: [...room.value!.stored, p.id] })
   } else
     commit({
-      ...room.value,
-      layout: { ...room.value.layout, items: room.value.layout.items.filter((i) => i.id !== p.id) },
+      ...room.value!,
+      layout: { ...room.value!.layout, items: room.value!.layout.items.filter((i) => i.id !== p.id) },
     })
 }
 async function undo() {
@@ -199,9 +209,9 @@ async function undo() {
 }
 async function publish() {
   if (!dirty.value || pending.value) return
-  if (await save(room.value, true)) {
+  if (await save(room.value!, true)) {
     history.value = []
-    toast.demo('学生端可以查看此浏览器内发布的实验室布局。', '布局已发布')
+    toast.show({ kind: 'info', title: '布局已发布' })
   }
 }
 function fallback() {
@@ -230,15 +240,28 @@ function key(e: KeyboardEvent) {
   } else return
   e.preventDefault()
 }
-onMounted(async () => {
+async function initialize() {
+  loadError.value = ''
+  try {
+    const [rooms, devices] = await Promise.all([listLaboratories(), listDevices()])
+    labs.value = rooms
+    catalog.value = devices
+    if (rooms.length) await switchLab(labId.value || rooms[0].id)
+    else loadError.value = '暂时没有可布置的实验室。'
+  } catch (cause) {
+    loadError.value = readableError(cause)
+  }
+}
+onMounted(() => {
   window.addEventListener('keydown', key)
-  labs.value = await listLaboratories()
+  initialize()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', key))
 </script>
 
 <template>
-  <section class="studio">
+  <div v-if="loadError" role="alert" class="panel panel__body">{{ loadError }} <button class="btn" @click="initialize">重新加载布局</button></div>
+  <section v-else-if="room && edition" class="studio">
     <header class="studio-bar">
       <select
         class="select"
@@ -248,7 +271,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       >
         <option v-for="lab in labs" :key="lab.id" :value="lab.id">{{ lab.room }} · {{ lab.name }}</option>
       </select>
-      <span class="edition-state">{{ dirty ? '草稿已保存至本机' : '当前发布版本' }}</span>
+      <span class="edition-state">{{ dirty ? '草稿已保存' : '当前发布版本' }}</span>
       <div class="actions">
         <button class="btn" :disabled="!history.length || !!pending" @click="undo"><Undo2 />撤销</button>
         <button class="btn btn--primary" :disabled="!dirty || !!pending" @click="publish">发布布局</button>
@@ -402,6 +425,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       </aside>
     </div>
   </section>
+  <p v-else class="panel panel__body" aria-busy="true">正在加载实验室布局…</p>
 </template>
 
 <style scoped>

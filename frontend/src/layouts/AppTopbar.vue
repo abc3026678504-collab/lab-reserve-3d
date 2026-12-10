@@ -1,72 +1,27 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { Clock, GraduationCap, ShieldCheck } from '@lucide/vue'
-import { useDemoRole, type DemoRole } from '@/composables/useDemoRole'
-import { DEMO_CLOCK } from '@/services'
-import { formatDateLabel } from '@/utils/date'
-
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
+import { currentUser as user, logout } from '@/services/authService'
 const route = useRoute()
-const router = useRouter()
-const { role, user, setRole } = useDemoRole()
-
-const title = computed(() => route.meta.title ?? '')
-const subtitle = computed(() => route.meta.subtitle ?? '')
-const clockLabel = `${formatDateLabel(DEMO_CLOCK.date)} ${DEMO_CLOCK.time}`
-
-function switchRole(next: DemoRole) {
-  if (next === role.value) return
-  setRole(next)
-  router.push(next === 'ADMIN' ? '/admin' : '/lab')
-}
+const now = ref(new Date())
+let timer: number
+onMounted(() => {
+  timer = window.setInterval(() => {
+    now.value = new Date()
+  }, 1000)
+})
+onBeforeUnmount(() => clearInterval(timer))
 </script>
-
 <template>
-  <header class="topbar">
-    <div class="topbar__title">
-      <h1>{{ title }}</h1>
-      <p v-if="subtitle">{{ subtitle }}</p>
-    </div>
-
-    <div class="topbar__right">
-      <span class="chip" title="演示时钟：所有页面的“今天”统一来自这里，非真实系统时间">
-        <Clock aria-hidden="true" />
-        <span>演示时钟</span>
-        <strong class="num">{{ clockLabel }}</strong>
-      </span>
-
-      <div class="role" role="group" aria-label="演示角色切换（非真实登录）">
-        <div class="segmented">
-          <button
-            type="button"
-            class="segmented__item"
-            :aria-pressed="role === 'STUDENT'"
-            @click="switchRole('STUDENT')"
-          >
-            <GraduationCap aria-hidden="true" />学生
-          </button>
-          <button
-            type="button"
-            class="segmented__item"
-            :aria-pressed="role === 'ADMIN'"
-            @click="switchRole('ADMIN')"
-          >
-            <ShieldCheck aria-hidden="true" />管理员
-          </button>
-        </div>
-      </div>
-
-      <div class="user" :title="`${user.name} · ${user.affiliation}（虚构演示身份）`">
-        <span class="user__avatar" aria-hidden="true">{{ user.name.slice(-2) }}</span>
-        <span class="user__text">
-          <strong>{{ user.name }}</strong>
-          <small>{{ user.affiliation }}</small>
-        </span>
-      </div>
-    </div>
-  </header>
+ <header class="topbar">
+  <div class="topbar__title"><h1>{{ route.meta.title }}</h1><p>{{ route.meta.subtitle }}</p></div>
+  <div v-if="user" class="topbar__right">
+   <time class="chip">{{ now.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) }}</time>
+   <div class="user" :title="user.affiliation"><strong>{{ user.name }}</strong><span class="user__text">{{ user.affiliation }}</span></div>
+   <button class="btn btn--sm" @click="logout">退出登录</button>
+  </div>
+ </header>
 </template>
-
 <style scoped>
 .topbar {
   position: sticky;

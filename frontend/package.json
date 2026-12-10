@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "实验室设备预约与报修系统 · 前端视觉原型（演示数据）",
+  "description": "实验室设备预约与报修系统 · Vue 前端与三维实验室空间",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",

@@ -287,7 +287,7 @@ function onPointerLeave() {
 
 function handleContextLost(e: Event) {
   e.preventDefault()
-  emit('webglFailed', '浏览器 WebGL 上下文已丢失，已切换至二维平面图。')
+  emit('webglFailed', '三维画面已中断，已切换到平面图，可继续选择设备。')
 }
 
 onMounted(() => {
@@ -361,9 +361,8 @@ onMounted(() => {
       requestRender()
     })
     resizeObserver.observe(el)
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'WebGL 初始化失败'
-    emit('webglFailed', `无法创建 3D 渲染上下文（${msg}），已自动切换至平面分布图。`)
+  } catch {
+    emit('webglFailed', '此浏览器暂时无法显示三维画面，已切换到平面图，可继续选择设备。')
   }
 })
 

@@ -27,6 +27,11 @@ public class LabController {
     @GetMapping("/time-slots")
     public R<List<Map<String,Object>>> slots() { return R.ok(availability.slots()); }
 
+    private final cn.labreserve.service.BookingPolicy bookingPolicy;
+
+    @GetMapping("/booking-policy")
+    public R<cn.labreserve.service.BookingPolicy> policy() { return R.ok(bookingPolicy); }
+
     @GetMapping("/booking-dates")
     public R<AvailabilityService.BookingDates> dates() { return R.ok(availability.dates()); }
 

@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-export type ToastKind = 'demo' | 'info' | 'warning'
+export type ToastKind = 'info' | 'warning'
 
 export interface ToastItem {
   id: number
@@ -12,7 +12,6 @@ export interface ToastItem {
 const toasts = ref<ToastItem[]>([])
 let seed = 0
 
-/** 全局轻提示。演示提交统一用 kind='demo'，文案中明确未连接后端。 */
 export function useToast() {
   function dismiss(id: number) {
     toasts.value = toasts.value.filter((t) => t.id !== id)
@@ -27,8 +26,5 @@ export function useToast() {
     toasts,
     show,
     dismiss,
-    demo(message: string, title = '演示反馈') {
-      return show({ kind: 'demo', title, message })
-    },
   }
 }

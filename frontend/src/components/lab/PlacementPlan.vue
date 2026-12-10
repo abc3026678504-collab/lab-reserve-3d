@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import FloorPlanFrame from './FloorPlanFrame.vue'
+import { computed, ref } from 'vue'
 import type { LabLayout } from '@/types/domain'
 import type { Piece } from './placement'
 const props = defineProps<{
@@ -10,10 +11,22 @@ const props = defineProps<{
   grid: boolean
 }>()
 const emit = defineEmits<{ select: [id: string]; move: [x: number, z: number] }>()
-const svg = ref<SVGSVGElement>()
+const roomLayer = ref<SVGGElement>()
+const devices = computed(() =>
+  props.objects.flatMap((p) =>
+    p.device
+      ? [
+          {
+            ...p.device,
+            position: { x: p.x, y: p.y, z: p.z, rotationY: p.angle },
+          },
+        ]
+      : [],
+  ),
+)
 let offset: { id: number; x: number; z: number } | undefined
 function point(e: PointerEvent) {
-  return new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.value!.getScreenCTM()!.inverse())
+  return new DOMPoint(e.clientX, e.clientY).matrixTransform(roomLayer.value!.getScreenCTM()!.inverse())
 }
 function down(e: PointerEvent) {
   if (e.button !== 0 || !e.isPrimary) return
@@ -27,7 +40,7 @@ function down(e: PointerEvent) {
     emit('move', at.x, at.y)
     offset = { id: e.pointerId, x: 0, z: 0 }
   }
-  if (offset) svg.value!.setPointerCapture(e.pointerId)
+  if (offset) roomLayer.value!.setPointerCapture(e.pointerId)
 }
 function move(e: PointerEvent) {
   if (offset?.id !== e.pointerId) return
@@ -36,11 +49,8 @@ function move(e: PointerEvent) {
 }
 </script>
 <template>
-  <svg
-    ref="svg"
-    class="edit-plan"
-    :viewBox="`${-layout.width / 2 - 0.65} ${-layout.depth / 2 - 0.55} ${layout.width + 1.3} ${layout.depth + 1.1}`"
-    aria-label="实验室平面布置画布"
+  <div class="edit-plan"><FloorPlanFrame :layout="layout" :devices="devices" :selected-id="active?.id" editing @select="emit('select',$event)">
+  <g ref="roomLayer"
     @pointerdown="down"
     @pointermove="move"
     @pointerup="offset = undefined"
@@ -76,6 +86,8 @@ function move(e: PointerEvent) {
       stroke-width=".1"
     />
     <text :x="-layout.width / 2 + 0.1" :y="layout.doorZ" font-size=".26" fill="#557367">入口</text>
+    <text :x="layout.width / 2" :y="-layout.depth / 2 - .15" class="caption" text-anchor="end">↑ 北</text>
+    <text :x="layout.windows[0]" :y="-layout.depth / 2 - .15" class="caption" text-anchor="middle">窗户</text>
     <g
       v-for="p in objects"
       :key="p.id"
@@ -93,13 +105,16 @@ function move(e: PointerEvent) {
         :stroke="p.id === active?.id ? (invalid ? '#ae302b' : '#007e63') : '#7b8980'"
         :stroke-width="p.id === active?.id ? 0.1 : 0.035"
       />
-      <path
+      <text v-if="p.item?.kind === 'BENCH' || p.item?.kind === 'DESK'" text-anchor="middle" y=".18" font-size=".21" fill="#655d50">{{ p.name }}</text>
+      <path v-else
         :d="`M ${-p.w * 0.23} ${-p.d * 0.29} h ${p.w * 0.46}`"
         :stroke="p.device ? '#fff' : '#918773'"
         stroke-width=".045"
       />
     </g>
-  </svg>
+    <text v-if="active && !active.device" :x="active.x" :y="active.z + active.d / 2 + .32" class="selection-name" text-anchor="middle">{{ active.name }}</text>
+  </g>
+  </FloorPlanFrame></div>
 </template>
 <style scoped>
 .edit-plan {
@@ -107,9 +122,12 @@ function move(e: PointerEvent) {
   height: 100%;
   display: block;
   background: #e9efeb;
-  touch-action: none;
+  padding: 50px 6px 45px;
+  box-sizing: border-box;
 }
-.edit-plan g {
+.caption { font-size: .27px; fill: #446256; }
+.selection-name { font-size: .30px; fill: #153e32; font-weight: 650; stroke: white; stroke-width: .075; paint-order: stroke; pointer-events: none; }
+.edit-plan g { touch-action: none;
   cursor: grab;
 }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FlaskConical, Info, X } from '@lucide/vue'
+import { Info, X } from '@lucide/vue'
 import { useToast } from '@/composables/useToast'
 
 const { toasts, dismiss } = useToast()
@@ -10,8 +10,7 @@ const { toasts, dismiss } = useToast()
     <TransitionGroup name="toast">
       <div v-for="t in toasts" :key="t.id" class="toast" :class="`toast--${t.kind}`" role="status">
         <span class="toast__icon">
-          <FlaskConical v-if="t.kind === 'demo'" />
-          <Info v-else />
+          <Info />
         </span>
         <div class="toast__body">
           <p class="toast__title">{{ t.title }}</p>
@@ -48,7 +47,7 @@ const { toasts, dismiss } = useToast()
   box-shadow: var(--shadow-2);
   pointer-events: auto;
 }
-.toast--demo {
+.toast--info {
   border-left: 3px solid var(--c-primary);
 }
 .toast--warning {

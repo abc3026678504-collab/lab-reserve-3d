@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { readableError } from '@/services/http'
+import HandlingDialog from '@/components/common/HandlingDialog.vue'
+const action = ref(''),
+  target = ref('')
+function openAction(next: string, id: string) {
+  action.value = next
+  target.value = id
+}
+
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -14,51 +23,51 @@ import {
 import type { DashboardSummary } from '@/types/domain'
 import type { RepairRecord, ReservationRecord } from '@/types/view'
 import { REPAIR_SEVERITY, REPAIR_STATUS } from '@/constants/status'
-import {
-  getDashboardSummary,
-  listAdminReservations,
-  listRepairTickets,
-  reservationActionDemo,
-} from '@/services'
+import { getDashboardSummary, listReservations, listRepairs } from '@/services'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { useToast } from '@/composables/useToast'
 import { formatDateLabel } from '@/utils/date'
 
 const router = useRouter()
-const toast = useToast()
 
 const summary = ref<DashboardSummary | null>(null)
 const pendingList = ref<ReservationRecord[]>([])
 const activeRepairs = ref<RepairRecord[]>([])
 const loading = ref(true)
+const error = ref('')
 
 const ratePercent = computed(() =>
   summary.value ? `${Math.round(summary.value.utilization.rate * 100)}%` : '—',
 )
 
-onMounted(async () => {
-  const [s, reservations, repairs] = await Promise.all([
-    getDashboardSummary(),
-    listAdminReservations(),
-    listRepairTickets(),
-  ])
-  summary.value = s
-  pendingList.value = reservations.filter((r) => r.reservation.status === 'PENDING')
-  activeRepairs.value = repairs.filter(
-    (t) => t.ticket.status === 'OPEN' || t.ticket.status === 'IN_PROGRESS',
-  )
-  loading.value = false
-})
-
-async function quickReview(action: 'approve' | 'reject', id: string) {
-  const res = await reservationActionDemo(action, id)
-  toast.demo(res.message)
+async function refresh() {
+  loading.value = true
+  error.value = ''
+  try {
+    const [s, reservations, open, inProgress] = await Promise.all([
+      getDashboardSummary(),
+      listReservations(false, { status: 'PENDING', size: 5 }),
+      listRepairs(false, { status: 'OPEN', size: 5 }),
+      listRepairs(false, { status: 'IN_PROGRESS', size: 5 }),
+    ])
+    summary.value = s
+    pendingList.value = reservations.records
+    activeRepairs.value = [...open.records, ...inProgress.records].sort((a, b) =>
+      b.ticket.createdAt.localeCompare(a.ticket.createdAt),
+    )
+  } catch (cause) {
+    error.value = readableError(cause)
+  } finally {
+    loading.value = false
+  }
 }
+onMounted(refresh)
 </script>
 
 <template>
-  <div class="dash">
+  <div v-if="error" class="panel panel__body" role="alert">{{ error }} <button class="btn" @click="refresh">重新加载工作台</button></div>
+  <div v-else class="dash">
+    <HandlingDialog :action="action" :id="target" @close="action=''" @saved="refresh" />
     <!-- 顶部 4 个有明确口径的指标卡 -->
     <section class="kpi-grid" aria-label="关键运行指标">
       <template v-if="loading || !summary">
@@ -145,14 +154,14 @@ async function quickReview(action: 'approve' | 'reject', id: string) {
                 <th>申请人 / 设备</th>
                 <th>日期与时段</th>
                 <th>用途</th>
-                <th class="cell-actions">演示审批</th>
+                <th class="cell-actions">审批</th>
               </tr>
             </thead>
             <tbody>
               <tr
                 v-for="item in pendingList.slice(0, 5)"
                 :key="item.reservation.id"
-                @click="router.push('/admin/reservations')"
+                @click="router.push({ path: '/admin/reservations', query: { record: item.reservation.id } })"
               >
                 <td>
                   <div class="cell-main">{{ item.reservation.applicantName }} · {{ item.device.name }}</div>
@@ -167,14 +176,14 @@ async function quickReview(action: 'approve' | 'reject', id: string) {
                   <button
                     type="button"
                     class="btn btn--sm btn--primary"
-                    @click="quickReview('approve', item.reservation.id)"
+                    @click="openAction('approve', item.reservation.id)"
                   >
                     批准
                   </button>
                   <button
                     type="button"
                     class="btn btn--sm btn--ghost"
-                    @click="quickReview('reject', item.reservation.id)"
+                    @click="openAction('reject', item.reservation.id)"
                   >
                     拒绝
                   </button>
@@ -212,7 +221,7 @@ async function quickReview(action: 'approve' | 'reject', id: string) {
             v-for="item in activeRepairs"
             :key="item.ticket.id"
             class="repair-row"
-            @click="router.push('/admin/repairs')"
+            @click="router.push({ path: '/admin/repairs', query: { record: item.ticket.id } })"
           >
             <div class="repair-row__main">
               <div class="repair-row__top">
@@ -228,7 +237,7 @@ async function quickReview(action: 'approve' | 'reject', id: string) {
                 {{ item.device.name }}（{{ item.laboratory.room }}）· 报修人：{{ item.ticket.reporterName }}
               </p>
               <p v-if="item.ticket.affectedReservationIds?.length" class="repair-row__warn">
-                影响 {{ item.ticket.affectedReservationIds.length }} 条已批准预约，需跟进处置
+                影响 {{ item.ticket.affectedReservationIds.length }} 条预约，可在工单中查看处理结果
               </p>
             </div>
             <StatusBadge :view="REPAIR_STATUS[item.ticket.status]" />

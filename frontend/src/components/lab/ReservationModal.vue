@@ -1,21 +1,10 @@
 <script setup lang="ts">
+import { readableError } from '@/services/http'
 import { computed, ref, watch } from 'vue'
-import {
-  CalendarDays,
-  CircleCheck,
-  CircleExclamationPoint,
-  FlaskConical,
-  LoaderCircle,
-  MapPin,
-} from '@lucide/vue'
+import { CircleCheck, CircleExclamationPoint, LoaderCircle, MapPin } from '@lucide/vue'
 import type { Device, DeviceAvailability, Laboratory, TimeSlot } from '@/types/domain'
 import { SLOT_STATUS } from '@/constants/status'
-import {
-  DEMO_CLOCK,
-  getDeviceAvailability,
-  listBookingDates,
-  submitReservationDemo,
-} from '@/services'
+import { getDeviceAvailability, submitReservation } from '@/services'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useToast } from '@/composables/useToast'
 import { formatDateLabel, formatMonthDay, weekdayOf } from '@/utils/date'
@@ -25,14 +14,14 @@ const props = defineProps<{
   device: Device | null
   laboratory: Laboratory | null
   timeSlots: TimeSlot[]
+  bookingDates: string[]
   initialDate: string
   initialSlotId?: string
 }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; saved: [] }>()
 
 const toast = useToast()
-const bookingDates = listBookingDates()
 
 const date = ref(props.initialDate)
 const selectedSlotIds = ref<string[]>([])
@@ -41,28 +30,40 @@ const availability = ref<DeviceAvailability | null>(null)
 const loadingSlots = ref(false)
 const submitting = ref(false)
 const validationError = ref<string | null>(null)
-const demoBanner = ref<string | null>(null)
 
 async function loadSlots() {
-  if (!props.device) return
+  const deviceId = props.device?.id
+  const day = date.value
+  if (!deviceId) return
   loadingSlots.value = true
-  availability.value = await getDeviceAvailability(props.device.id, date.value)
-  loadingSlots.value = false
-  // 切换日期时剔除已不可选的时段
-  selectedSlotIds.value = selectedSlotIds.value.filter(
-    (id) => availability.value?.slots.find((s) => s.slotId === id)?.status === 'AVAILABLE',
-  )
+  availability.value = null
+  try {
+    const result = await getDeviceAvailability(deviceId, day)
+    if (day !== date.value || deviceId !== props.device?.id) return
+    availability.value = result
+    selectedSlotIds.value = selectedSlotIds.value.filter((id) =>
+      result.slots.some((slot) => slot.slotId === id && slot.status === 'AVAILABLE'),
+    )
+  } catch (cause) {
+    if (day === date.value && deviceId === props.device?.id) {
+      selectedSlotIds.value = []
+      validationError.value = readableError(cause)
+    }
+  } finally {
+    if (day === date.value && deviceId === props.device?.id) loadingSlots.value = false
+  }
 }
 
 watch(
   () => [props.open, props.device?.id, props.initialDate, props.initialSlotId] as const,
   async ([open]) => {
     if (!open || !props.device) return
-    date.value = bookingDates.includes(props.initialDate) ? props.initialDate : bookingDates[0]
+    date.value = props.bookingDates.includes(props.initialDate)
+      ? props.initialDate
+      : props.bookingDates[0]
     selectedSlotIds.value = []
     purpose.value = ''
     validationError.value = null
-    demoBanner.value = null
     await loadSlots()
     if (
       props.initialSlotId &&
@@ -76,7 +77,6 @@ watch(
 watch(date, () => {
   if (props.open && props.device) {
     validationError.value = null
-    demoBanner.value = null
     loadSlots()
   }
 })
@@ -88,7 +88,6 @@ function slotMeta(slotId: string) {
 function toggleSlot(slotId: string) {
   if (slotMeta(slotId)?.status !== 'AVAILABLE') return
   validationError.value = null
-  demoBanner.value = null
   if (selectedSlotIds.value.includes(slotId)) {
     selectedSlotIds.value = selectedSlotIds.value.filter((id) => id !== slotId)
   } else {
@@ -103,7 +102,7 @@ const selectedSlotLabels = computed(() =>
 )
 
 async function onSubmit() {
-  if (!props.device) return
+  if (!props.device || submitting.value || loadingSlots.value) return
   if (selectedSlotIds.value.length === 0) {
     validationError.value = '请至少选择一个可预约时段。'
     return
@@ -114,15 +113,22 @@ async function onSubmit() {
   }
   validationError.value = null
   submitting.value = true
-  const res = await submitReservationDemo({
-    deviceId: props.device.id,
-    date: date.value,
-    slotIds: selectedSlotIds.value,
-    purpose: purpose.value.trim(),
-  })
-  submitting.value = false
-  demoBanner.value = res.message
-  toast.demo(res.message, '演示提交 · 未连接后端')
+  try {
+    await submitReservation({
+      deviceId: props.device.id,
+      date: date.value,
+      slotIds: selectedSlotIds.value,
+      purpose: purpose.value.trim(),
+    })
+    toast.show({ kind: 'info', title: '预约已提交', message: '可在我的预约中查看审批进度。' })
+    emit('saved')
+    emit('close')
+  } catch (e) {
+    validationError.value = readableError(e)
+    await loadSlots()
+  } finally {
+    submitting.value = false
+  }
 }
 </script>
 
@@ -150,7 +156,7 @@ async function onSubmit() {
               :aria-checked="d === date"
               @click="date = d"
             >
-              <span class="date-pill__wk">{{ d === DEMO_CLOCK.date ? '今天' : weekdayOf(d) }}</span>
+              <span class="date-pill__wk">{{ d === bookingDates[0] ? '今天' : weekdayOf(d) }}</span>
               <strong class="date-pill__md num">{{ formatMonthDay(d) }}</strong>
             </button>
           </div>
@@ -160,7 +166,7 @@ async function onSubmit() {
         <div class="field">
           <div class="slot-head">
             <span class="field__label">选择时段<span class="req">*</span></span>
-            <span class="field__hint">可多选连续时段；正式冲突规则将在后端阶段校验</span>
+            <span class="field__hint">可多选连续时段</span>
           </div>
 
           <div v-if="loadingSlots" class="slot-grid" aria-busy="true">
@@ -204,7 +210,7 @@ async function onSubmit() {
             :class="{ 'is-invalid': validationError && purpose.trim().length < 4 }"
             rows="3"
             maxlength="120"
-            placeholder="例如：课程设计《机械原理》减速器外壳样件打印"
+            placeholder="请写明课程或项目名称，以及要用这台设备完成什么实验"
             @input="validationError = null"
           ></textarea>
           <div class="purpose-foot">
@@ -216,14 +222,7 @@ async function onSubmit() {
           </div>
         </div>
 
-        <!-- 演示提交结果条 -->
-        <div v-if="demoBanner" class="demo-result" data-glass="card" v-glass-light role="status">
-          <FlaskConical aria-hidden="true" />
-          <div>
-            <strong>演示提交，尚未连接后端</strong>
-            <p>{{ demoBanner }}</p>
-          </div>
-        </div>
+
       </div>
 
       <!-- 右侧预约摘要 -->
@@ -251,10 +250,7 @@ async function onSubmit() {
           <dd>提交后由实验室管理员审批</dd>
         </dl>
 
-        <div class="summary-demo" data-glass="card" v-glass-light>
-          <CalendarDays aria-hidden="true" />
-          <p>当前为前端视觉演示模式，点击提交仅展示演示反馈，不会真正占用时段。</p>
-        </div>
+
       </aside>
     </div>
 
@@ -267,7 +263,7 @@ async function onSubmit() {
         @click="onSubmit"
       >
         <LoaderCircle v-if="submitting" class="spin" aria-hidden="true" />
-        {{ submitting ? '演示提交中…' : '提交预约申请（演示）' }}
+        {{ submitting ? '提交中…' : '提交预约申请' }}
       </button>
     </template>
   </BaseDialog>

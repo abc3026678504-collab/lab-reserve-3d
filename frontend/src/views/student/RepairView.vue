@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { readableError } from '@/services/http'
+import { usePage } from '@/composables/usePage'
+import PageControls from '@/components/common/PageControls.vue'
+
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   CircleExclamationPoint,
   ClipboardList,
-  FlaskConical,
   ImagePlus,
   Info,
   LoaderCircle,
@@ -12,14 +15,9 @@ import {
   X,
 } from '@lucide/vue'
 import type { Device, Laboratory, RepairSeverity } from '@/types/domain'
-import type { RepairRecord } from '@/types/view'
+
 import { REPAIR_SEVERITY, REPAIR_STATUS } from '@/constants/status'
-import {
-  listDevices,
-  listLaboratories,
-  listMyRepairTickets,
-  submitRepairDemo,
-} from '@/services'
+import { listDevices, listLaboratories, listRepairs, upload, submitRepair } from '@/services'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { useToast } from '@/composables/useToast'
@@ -29,34 +27,33 @@ const toast = useToast()
 
 const laboratories = ref<Laboratory[]>([])
 const devices = ref<Device[]>([])
-const myTickets = ref<RepairRecord[]>([])
-const loading = ref(true)
+const {
+  records: myTickets,
+  page,
+  pages,
+  total,
+  loading,
+  error: listError,
+  refresh,
+} = usePage((page) => listRepairs(true, { page, size: 5 }))
+const title = ref('')
 
 const selectedLabId = ref<string>('lab-a201')
 const selectedDeviceId = ref<string>('')
 const severity = ref<RepairSeverity>('MEDIUM')
 const description = ref('')
-const attachments = ref<{ name: string; size: string; url: string }[]>([])
+const attachments = ref<{ name: string; size: string; url: string; file: File; uploaded?: string }[]>([])
 const errorMsg = ref<string | null>(null)
 const submitting = ref(false)
-const demoBanner = ref<string | null>(null)
 
-const labDevices = computed(() =>
-  devices.value.filter((d) => d.laboratoryId === selectedLabId.value),
-)
+const labDevices = computed(() => devices.value.filter((d) => d.laboratoryId === selectedLabId.value))
 
 const SEVERITIES: RepairSeverity[] = ['LOW', 'MEDIUM', 'HIGH']
 
 onMounted(async () => {
-  const [labs, devs, tickets] = await Promise.all([
-    listLaboratories(),
-    listDevices(),
-    listMyRepairTickets(),
-  ])
+  const [labs, devs] = await Promise.all([listLaboratories(), listDevices()])
   laboratories.value = labs
   devices.value = devs
-  myTickets.value = tickets
-  loading.value = false
 
   const qDev = typeof route.query.deviceId === 'string' ? route.query.deviceId : ''
   const target = devs.find((d) => d.id === qDev)
@@ -75,10 +72,20 @@ function onLabChange() {
 
 function onFilesPicked(e: Event) {
   const input = e.target as HTMLInputElement
-  const files = Array.from(input.files ?? []).slice(0, 3 - attachments.value.length)
+  const files = Array.from(input.files ?? [])
+  if (
+    files.length + attachments.value.length > 3 ||
+    files.some((f) => f.size > 5 * 1024 * 1024 || !/\.(png|jpe?g)$/i.test(f.name))
+  ) {
+    errorMsg.value = '请选择 PNG 或 JPEG 图片，每张至多 5 MB，一次最多三张。'
+    input.value = ''
+    return
+  }
+  errorMsg.value = null
   for (const f of files) {
     attachments.value.push({
       name: f.name,
+      file: f,
       size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
       url: URL.createObjectURL(f),
     })
@@ -96,6 +103,11 @@ onBeforeUnmount(() => {
 })
 
 async function onSubmit() {
+  if (submitting.value) return
+  if (!title.value.trim()) {
+    errorMsg.value = '请填写故障标题。'
+    return
+  }
   if (!selectedDeviceId.value) {
     errorMsg.value = '请选择出现故障的设备。'
     return
@@ -106,15 +118,30 @@ async function onSubmit() {
   }
   errorMsg.value = null
   submitting.value = true
-  const res = await submitRepairDemo({
-    deviceId: selectedDeviceId.value,
-    severity: severity.value,
-    description: description.value.trim(),
-    attachmentCount: attachments.value.length,
-  })
-  submitting.value = false
-  demoBanner.value = res.message
-  toast.demo(res.message, '演示提交 · 未连接后端')
+  try {
+    const urls: string[] = []
+    for (const attachment of attachments.value) {
+      attachment.uploaded ??= await upload(attachment.file)
+      urls.push(attachment.uploaded)
+    }
+    await submitRepair({
+      deviceId: selectedDeviceId.value,
+      title: title.value.trim(),
+      severity: severity.value,
+      description: description.value.trim(),
+      attachments: urls,
+    })
+    title.value = ''
+    description.value = ''
+    while (attachments.value.length) removeAttachment(0)
+    toast.show({ kind: 'info', title: '报修已提交' })
+    if (page.value === 1) await refresh()
+    else page.value = 1
+  } catch (e) {
+    errorMsg.value = readableError(e)
+  } finally {
+    submitting.value = false
+  }
 }
 </script>
 
@@ -174,6 +201,7 @@ async function onSubmit() {
         </div>
 
         <div class="field">
+          <label class="field__label" for="repair-title">故障标题 *</label><input id="repair-title" v-model="title" class="input" required maxlength="160">
           <label class="field__label" for="repair-desc">故障现象描述<span class="req">*</span></label>
           <textarea
             id="repair-desc"
@@ -195,13 +223,13 @@ async function onSubmit() {
         </div>
 
         <div class="field">
-          <span class="field__label">现场照片（可选，仅本地预览）</span>
+          <span class="field__label">现场照片（可选，PNG / JPEG）</span>
           <div class="upload-row">
             <label v-if="attachments.length < 3" class="upload-box">
               <ImagePlus aria-hidden="true" />
               <span>添加图片</span>
-              <small>最多 3 张 · 不上传服务器</small>
-              <input type="file" accept="image/*" multiple class="sr-only" @change="onFilesPicked" />
+              <small>最多 3 张 · 每张至多 5 MB</small>
+              <input type="file" accept="image/png,image/jpeg" multiple class="sr-only" @change="onFilesPicked" />
             </label>
 
             <div v-for="(file, idx) in attachments" :key="file.url" class="thumb">
@@ -222,18 +250,12 @@ async function onSubmit() {
           </div>
         </div>
 
-        <div v-if="demoBanner" class="demo-result" data-glass="card" v-glass-light role="status">
-          <FlaskConical aria-hidden="true" />
-          <div>
-            <strong>演示提交，尚未连接后端</strong>
-            <p>{{ demoBanner }}</p>
-          </div>
-        </div>
+
 
         <div class="form-actions">
           <button type="submit" class="btn action-sweep btn--primary" :disabled="submitting">
             <LoaderCircle v-if="submitting" class="spin" aria-hidden="true" />
-            {{ submitting ? '演示提交中…' : '提交报修单（演示）' }}
+            {{ submitting ? '提交中…' : '提交报修单' }}
           </button>
         </div>
       </form>
@@ -246,10 +268,11 @@ async function onSubmit() {
           <ClipboardList aria-hidden="true" />
           <span>我的报修进度</span>
         </div>
-        <span class="muted num" style="font-size: 12px">{{ myTickets.length }} 条</span>
+        <span class="muted num" style="font-size: 12px">{{ total }} 条</span>
       </div>
 
-      <div v-if="loading" class="panel__body" aria-busy="true">
+      <div v-if="listError" class="panel__body" role="alert">{{ listError }} <button class="btn" @click="refresh">重新加载报修记录</button></div>
+      <div v-else-if="loading" class="panel__body" aria-busy="true">
         <div v-for="i in 2" :key="i" class="skeleton" style="height: 120px; margin-bottom: 12px"></div>
       </div>
 
@@ -274,7 +297,7 @@ async function onSubmit() {
             <StatusBadge :view="REPAIR_STATUS[item.ticket.status]" />
           </div>
 
-          <p class="ticket-card__desc">{{ item.ticket.description }}</p>
+          <p class="ticket-card__desc">{{ item.ticket.description }}</p><a v-for="url in item.ticket.attachments" :key="url" :href="url" target="_blank" rel="noopener"><img :src="url" width="96" alt="故障现场照片"></a>
 
           <ol v-if="item.ticket.timeline?.length" class="timeline">
             <li v-for="(step, idx) in item.ticket.timeline" :key="idx">
@@ -290,6 +313,7 @@ async function onSubmit() {
           </ol>
         </article>
       </div>
+    <PageControls :page="page" :pages="pages" :total="total" @change="page=$event" />
     </section>
   </div>
 </template>

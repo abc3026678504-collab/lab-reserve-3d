@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import FloorPlanFrame from './FloorPlanFrame.vue'
 import { Info } from '@lucide/vue'
 import type { Device, LabLayout, SlotStatus } from '@/types/domain'
 import { SCENE_STATUS, toSceneStatus } from '@/constants/status'
@@ -19,11 +20,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ select: [deviceId: string] }>()
 
-const PAD = 1.2
-const viewBox = computed(() => {
-  const { width: w, depth: d } = props.layout
-  return `${-w / 2 - PAD} ${-d / 2 - PAD} ${w + PAD * 2} ${d + PAD * 2}`
-})
+const visibleDevices = computed(() => props.devices.filter(matchesFilter))
 
 function deviceColor(dev: Device): string {
   return SCENE_STATUS[toSceneStatus(dev.status, props.occupancy[dev.id])].color
@@ -45,7 +42,8 @@ function matchesFilter(dev: Device): boolean {
       <span>{{ fallbackReason }}</span>
     </div>
 
-    <svg class="plan__svg" :viewBox="viewBox" role="img" aria-label="实验室平面设备分布图">
+    <FloorPlanFrame :layout="layout" :devices="visibleDevices" :selected-id="selectedId"
+      :status-label="deviceStatusLabel" :status-color="deviceColor" @select="emit('select',$event)">
       <!-- 房间地板与网格 -->
       <defs>
         <pattern id="plan-grid" width="1" height="1" patternUnits="userSpaceOnUse">
@@ -83,6 +81,8 @@ function matchesFilter(dev: Device): boolean {
         />
       </g>
 
+      <text :x="layout.windows[0]" :y="-layout.depth / 2 - 0.15" class="plan-caption" text-anchor="middle">窗户</text>
+      <text :x="layout.width/2" :y="-layout.depth/2 - 0.15" text-anchor="end" class="plan-caption">↑ 北</text>
       <!-- 入口门（西墙） -->
       <line
         :x1="-layout.width / 2"
@@ -92,15 +92,9 @@ function matchesFilter(dev: Device): boolean {
         stroke="#faf9f6"
         stroke-width="0.18"
       />
-      <text
-        :x="-layout.width / 2 - 0.25"
-        :y="layout.doorZ + 0.1"
-        text-anchor="end"
-        font-size="0.34"
-        fill="#848a8f"
-      >
-        入口
-      </text>
+      <path :d="`M ${-layout.width / 2} ${layout.doorZ - 0.55} h 1.1 a 1.1 1.1 0 0 1 -1.1 1.1`"
+        stroke="#678379" fill="none" stroke-width=".035"/>
+      <text :x="-layout.width/2 + 0.16" :y="layout.doorZ+0.99" class="plan-caption">入口 →</text>
 
       <!-- 家具轮廓 -->
       <g v-for="(item, idx) in layout.items" :key="idx" :transform="`translate(${item.x}, ${item.z}) rotate(${-((item.rotationY ?? 0) * 180) / Math.PI})`">
@@ -131,37 +125,11 @@ function matchesFilter(dev: Device): boolean {
         <circle v-else-if="item.kind === 'PLANT'" r="0.28" fill="#d5e4d1" stroke="#9ab894" stroke-width="0.04" />
       </g>
 
-      <!-- 设备节点 -->
-      <g
-        v-for="dev in devices"
-        :key="dev.id"
-        class="plan-node"
-        :class="{ 'is-selected': dev.id === selectedId, 'is-dimmed': !matchesFilter(dev) }"
-        :transform="`translate(${dev.position.x}, ${dev.position.z})`"
-        tabindex="0"
-        role="button"
-        :aria-label="`${dev.name}（${dev.code}），${deviceStatusLabel(dev)}`"
-        :aria-pressed="dev.id === selectedId"
-        @click="emit('select', dev.id)"
-        @keydown.enter.prevent="emit('select', dev.id)"
-        @keydown.space.prevent="emit('select', dev.id)"
-      >
-        <circle
-          v-if="dev.id === selectedId"
-          r="0.62"
-          fill="none"
-          stroke="#1f7a70"
-          stroke-width="0.08"
-          stroke-dasharray="0.18 0.1"
-        />
-        <circle r="0.44" :fill="deviceColor(dev)" fill-opacity="0.16" :stroke="deviceColor(dev)" stroke-width="0.08" />
-        <circle r="0.14" :fill="deviceColor(dev)" />
-        <text y="0.78" text-anchor="middle" font-size="0.32" font-weight="600" fill="#22272b">
-          {{ dev.code.split('-').slice(1).join('-') }}
-        </text>
-        <title>{{ dev.name }} · {{ dev.code }}（{{ deviceStatusLabel(dev) }}）</title>
+      <g v-for="(item, index) in layout.items.filter(i => i.kind === 'BENCH' || i.kind === 'DESK')" :key="'bench'+index" aria-hidden="true">
+        <text :x="item.x" :y="item.z + (item.d ?? 0.8) / 2 - 0.05" text-anchor="middle" class="bench-caption">{{ item.kind === 'BENCH' ? '实验台' : '电脑桌' }}</text>
       </g>
-    </svg>
+
+    </FloorPlanFrame>
   </div>
 </template>
 
@@ -189,24 +157,10 @@ function matchesFilter(dev: Device): boolean {
   height: 15px;
   flex: none;
 }
-.plan__svg {
-  flex: 1;
-  width: 100%;
-  height: 100%;
-  padding: 12px 16px 48px;
-}
-.plan-node {
-  cursor: pointer;
-  outline: none;
-  transition: opacity var(--dur-fast) var(--ease);
-}
-.plan-node.is-dimmed {
-  opacity: 0.28;
-}
-.plan-node:hover circle:nth-of-type(1) {
-  fill-opacity: 0.28;
-}
-.plan-node:focus-visible circle {
-  stroke-width: 0.12;
+.plan { padding: 66px 8px 44px; box-sizing: border-box; }
+.plan-caption { font-size: .33px; font-weight: 650; fill: #405d57; }
+.bench-caption { font-size: .24px; fill: #696558; }
+@media (max-width: 600px) {
+  .plan { padding: 49px 4px 43px; }
 }
 </style>

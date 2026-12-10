@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { roomKey } from '@/services/roomStore'
+import { computed, onMounted, ref, watch } from 'vue'
+
+import { readableError } from '@/services/http'
 import { useRoute, useRouter } from 'vue-router'
 import { Box, CalendarDays, Clock, Grid2x2, ListFilter } from '@lucide/vue'
-import type { Device, DeviceAvailability, LabLayout, Laboratory, SlotStatus, TimeSlot } from '@/types/domain'
+import type {
+  Device,
+  DeviceAvailability,
+  LabLayout,
+  Laboratory,
+  SlotStatus,
+  TimeSlot,
+} from '@/types/domain'
 import { SCENE_LEGEND_ORDER, SCENE_STATUS, toSceneStatus } from '@/constants/status'
 import {
-  DEMO_CLOCK,
-  currentOrNextSlotId,
   getDeviceAvailability,
   getLabLayout,
-  listBookingDates,
+  bookingWindow,
   listPlacedDevices,
   listLabSlotOccupancy,
   listLaboratories,
@@ -27,11 +33,11 @@ const router = useRouter()
 
 const laboratories = ref<Laboratory[]>([])
 const timeSlots = ref<TimeSlot[]>([])
-const bookingDates = listBookingDates()
+const bookingDates = ref<string[]>([])
 
-const activeLabId = ref<string>('lab-a201')
-const selectedDate = ref<string>(DEMO_CLOCK.date)
-const activeSlotId = ref<string>(currentOrNextSlotId())
+const activeLabId = ref('')
+const selectedDate = ref('')
+const activeSlotId = ref('')
 const activeCategory = ref<string>('ALL')
 const viewMode = ref<'3d' | 'plan'>(route.query.view === 'plan' ? 'plan' : '3d')
 const webglError = ref<string | null>(null)
@@ -43,6 +49,8 @@ const selectedDeviceId = ref<string | null>(null)
 const availability = ref<DeviceAvailability | null>(null)
 const availabilityLoading = ref(false)
 const loadingLab = ref(true)
+const roomError = ref('')
+const availabilityError = ref('')
 
 // 预约弹窗
 const bookingOpen = ref(false)
@@ -66,75 +74,107 @@ let labRequest = 0
 async function loadLab(labId: string, preferredDeviceId?: string) {
   const request = ++labRequest
   loadingLab.value = true
-  const [lay, devs, occ] = await Promise.all([
-    getLabLayout(labId),
-    listPlacedDevices(labId),
-    listLabSlotOccupancy(labId, selectedDate.value, activeSlotId.value),
-  ])
-  if (request !== labRequest) return
-  layout.value = lay
-  devices.value = devs
-  occupancy.value = occ
-  activeCategory.value = 'ALL'
-  loadingLab.value = false
-
-  if (preferredDeviceId && devs.some((d) => d.id === preferredDeviceId)) {
-    selectedDeviceId.value = preferredDeviceId
-  } else {
-    // 默认选中第一台代表性设备，避免首次打开空白
-    selectedDeviceId.value = devs[0]?.id ?? null
+  roomError.value = ''
+  devices.value = []
+  layout.value = null
+  selectedDeviceId.value = null
+  try {
+    const [lay, devs] = await Promise.all([getLabLayout(labId), listPlacedDevices(labId)])
+    if (request !== labRequest) return
+    layout.value = lay
+    devices.value = devs
+    activeCategory.value = 'ALL'
+    selectedDeviceId.value = devs.find((d) => d.id === preferredDeviceId)?.id ?? devs[0]?.id ?? null
+    await refreshOccupancy()
+  } catch (cause) {
+    if (request === labRequest) roomError.value = readableError(cause)
+  } finally {
+    if (request === labRequest) loadingLab.value = false
   }
 }
 
 async function refreshOccupancy() {
-  if (!activeLabId.value) return
-  occupancy.value = await listLabSlotOccupancy(
-    activeLabId.value,
-    selectedDate.value,
-    activeSlotId.value,
-  )
+  const lab = activeLabId.value,
+    date = selectedDate.value,
+    slot = activeSlotId.value
+  const isCurrent = () =>
+    lab === activeLabId.value && date === selectedDate.value && slot === activeSlotId.value
+  try {
+    const result = await listLabSlotOccupancy(lab, date, slot)
+    if (isCurrent()) occupancy.value = result
+  } catch (cause) {
+    if (isCurrent()) roomError.value = readableError(cause)
+  }
 }
 
 async function refreshAvailability() {
-  if (!selectedDeviceId.value) {
-    availability.value = null
-    return
+  const deviceId = selectedDeviceId.value,
+    date = selectedDate.value
+  const isCurrent = () => deviceId === selectedDeviceId.value && date === selectedDate.value
+  availability.value = null
+  availabilityError.value = ''
+  availabilityLoading.value = !!deviceId
+  if (!deviceId) return
+  try {
+    const result = await getDeviceAvailability(deviceId, date)
+    if (isCurrent()) availability.value = result
+  } catch (cause) {
+    if (isCurrent()) availabilityError.value = readableError(cause)
+  } finally {
+    if (isCurrent()) availabilityLoading.value = false
   }
-  availabilityLoading.value = true
-  availability.value = await getDeviceAvailability(selectedDeviceId.value, selectedDate.value)
-  availabilityLoading.value = false
 }
 
-function publishedChange(e: StorageEvent) {
-  if (e.key !== roomKey(activeLabId.value) || !e.newValue) return
-  const before = e.oldValue && JSON.parse(e.oldValue).published
-  const next = JSON.parse(e.newValue)
-  if (next.draft || JSON.stringify(before) === JSON.stringify(next.published)) return
-  loadLab(activeLabId.value, selectedDeviceId.value ?? undefined)
-}
-onBeforeUnmount(() => window.removeEventListener('storage', publishedChange))
 let initialRoomLoaded = false
-onMounted(async () => {
-  window.addEventListener('storage', publishedChange)
-  const [labs, slots] = await Promise.all([listLaboratories(), listTimeSlots()])
-  laboratories.value = labs
-  timeSlots.value = slots
-
-  const qLab = typeof route.query.labId === 'string' ? route.query.labId : undefined
-  const qDev = typeof route.query.deviceId === 'string' ? route.query.deviceId : undefined
-  if (qLab && labs.some((l) => l.id === qLab)) {
-    activeLabId.value = qLab
+async function initialize() {
+  loadingLab.value = true
+  initialRoomLoaded = false
+  roomError.value = ''
+  try {
+    const [labs, slots, booking] = await Promise.all([
+      listLaboratories(),
+      listTimeSlots(),
+      bookingWindow(),
+    ])
+    if (!labs.length || !slots.length || !booking.dates.length) {
+      roomError.value = '暂时没有开放的实验室或预约时段，请稍后再来。'
+      return
+    }
+    bookingDates.value = booking.dates
+    selectedDate.value = booking.dates[0]
+    const time = booking.serverTime.slice(11, 16)
+    activeSlotId.value = (slots.find((slot) => slot.endTime > time) ?? slots[0]).id
+    activeLabId.value = (labs.find((lab) => lab.id === route.query.labId) ?? labs[0]).id
+    laboratories.value = labs
+    timeSlots.value = slots
+    initialRoomLoaded = true
+    await loadLab(
+      activeLabId.value,
+      typeof route.query.deviceId === 'string' ? route.query.deviceId : undefined,
+    )
+  } catch (cause) {
+    roomError.value = readableError(cause)
+  } finally {
+    loadingLab.value = false
   }
-  initialRoomLoaded = true
-  await loadLab(activeLabId.value, qDev)
-})
+}
+onMounted(initialize)
 
-watch(activeLabId, (id) => {
-  if (initialRoomLoaded) loadLab(id)
-}, { flush: 'sync' })
+watch(activeCategory, () => {
+  if (!filteredDevices.value.some((d) => d.id === selectedDeviceId.value)) {
+    selectedDeviceId.value = filteredDevices.value[0]?.id ?? null
+  }
+})
+watch(
+  activeLabId,
+  (id) => {
+    if (initialRoomLoaded) loadLab(id)
+  },
+  { flush: 'sync' },
+)
 
 watch([selectedDate, activeSlotId], () => {
-  refreshOccupancy()
+  if (initialRoomLoaded && layout.value) refreshOccupancy()
 })
 
 watch([selectedDeviceId, selectedDate], () => {
@@ -166,7 +206,7 @@ function statusDotColor(dev: Device): string {
     <!-- 顶部控制条 -->
     <div class="space-bar panel">
       <div class="space-bar__group">
-        <div class="segmented" role="tablist" aria-label="选择实验室">
+        <div class="segmented room-tabs" role="tablist" aria-label="选择实验室">
           <button
             v-for="lab in laboratories"
             :key="lab.id"
@@ -188,7 +228,7 @@ function statusDotColor(dev: Device): string {
           <span class="sr-only">查看日期</span>
           <select v-model="selectedDate" class="select select--compact" aria-label="查看日期">
             <option v-for="d in bookingDates" :key="d" :value="d">
-              {{ formatDateLabel(d) }}{{ d === DEMO_CLOCK.date ? '（今天）' : '' }}
+              {{ formatDateLabel(d) }}{{ d === bookingDates[0] ? '（今天）' : '' }}
             </option>
           </select>
         </label>
@@ -212,7 +252,7 @@ function statusDotColor(dev: Device): string {
           </select>
         </label>
 
-        
+
       </div>
     </div>
 
@@ -220,7 +260,8 @@ function statusDotColor(dev: Device): string {
     <div class="space-grid">
       <div class="stage-col">
         <div class="stage panel">
-          <div v-if="loadingLab || !layout" class="stage__loading" aria-busy="true">
+          <div v-if="roomError" class="panel__body" role="alert">{{ roomError }} <button class="btn" @click="initialRoomLoaded ? loadLab(activeLabId) : initialize()">重新加载实验室</button></div>
+          <div v-else-if="loadingLab || !layout" class="stage__loading" aria-busy="true">
             <div class="skeleton" style="width: 100%; height: 100%"></div>
           </div>
 
@@ -273,7 +314,7 @@ function statusDotColor(dev: Device): string {
             </div>
 
             <!-- 左下角状态图例 -->
-            <div class="stage-legend" data-glass="rim" v-glass-light aria-label="设备状态图例">
+            <div class="stage-legend" :class="{'plan-legend': viewMode === 'plan'}" data-glass="rim" v-glass-light aria-label="设备状态图例">
               <span v-for="st in SCENE_LEGEND_ORDER" :key="st" class="legend-item">
                 <i class="legend-dot" :style="{ background: SCENE_STATUS[st].color }"></i>
                 <span>{{ SCENE_STATUS[st].label }}</span>
@@ -305,6 +346,8 @@ function statusDotColor(dev: Device): string {
         :device="selectedDevice"
         :availability="availability"
         :availability-loading="availabilityLoading"
+        :availability-error="availabilityError"
+        @retry="refreshAvailability"
         :time-slots="timeSlots"
         :selected-date="selectedDate"
         :active-slot-id="activeSlotId"
@@ -320,6 +363,8 @@ function statusDotColor(dev: Device): string {
       :time-slots="timeSlots"
       :initial-date="selectedDate"
       :initial-slot-id="bookingInitialSlotId"
+      :booking-dates="bookingDates"
+      @saved="refreshAvailability();refreshOccupancy()"
       @close="bookingOpen = false"
     />
   </div>
@@ -347,6 +392,8 @@ function statusDotColor(dev: Device): string {
   gap: 8px;
   flex-wrap: wrap;
 }
+.room-tabs { display: flex; flex-wrap: wrap; height: auto; max-width: 100%; }
+.room-tabs .segmented__item { min-height: 32px; }
 .lab-room {
   font-size: 11px;
   color: var(--c-text-3);
@@ -517,4 +564,5 @@ function statusDotColor(dev: Device): string {
 .quick-chip.is-selected .quick-chip__code{color:var(--c-primary-active)}
 .quick-strip {background:linear-gradient(112deg,#c4dfd7,#e2eaec 65%,#d5dfed);border-radius:14px;padding:6px}
 @media(max-width:600px){.stage-meta{padding:6px 8px}}
+@media(max-width:700px){.plan-legend{display:none}}
 </style>

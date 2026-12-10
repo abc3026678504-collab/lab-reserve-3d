@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { usePage } from '@/composables/usePage'
+import PageControls from '@/components/common/PageControls.vue'
+import HandlingDialog from '@/components/common/HandlingDialog.vue'
+const action = ref(''),
+  target = ref('')
+function openAction(next: string, id: string) {
+  action.value = next
+  target.value = id
+}
+
+import { computed, ref } from 'vue'
 import {
   Archive,
   CircleCheck,
@@ -10,19 +21,14 @@ import {
   Wrench,
 } from '@lucide/vue'
 import type { RepairStatus } from '@/types/domain'
-import type { RepairRecord } from '@/types/view'
 import { REPAIR_SEVERITY, REPAIR_STATUS } from '@/constants/status'
-import { listRepairTickets, repairActionDemo } from '@/services'
+import { listRepairs } from '@/services'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { useToast } from '@/composables/useToast'
 
-const toast = useToast()
-
-const records = ref<RepairRecord[]>([])
-const loading = ref(true)
 const statusFilter = ref<'ALL' | RepairStatus>('ALL')
-const query = ref('')
+const record = useRoute().query.record
+const query = ref(typeof record === 'string' ? record : '')
 const selectedId = ref<string | null>(null)
 
 const STATUS_TABS: { key: 'ALL' | RepairStatus; label: string }[] = [
@@ -33,45 +39,32 @@ const STATUS_TABS: { key: 'ALL' | RepairStatus; label: string }[] = [
   { key: 'CLOSED', label: '已关闭' },
 ]
 
-function countFor(key: 'ALL' | RepairStatus) {
-  return key === 'ALL'
-    ? records.value.length
-    : records.value.filter((r) => r.ticket.status === key).length
-}
-
-const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  return records.value.filter((r) => {
-    if (statusFilter.value !== 'ALL' && r.ticket.status !== statusFilter.value) return false
-    if (!q) return true
-    return (
-      r.device.name.toLowerCase().includes(q) ||
-      r.device.code.toLowerCase().includes(q) ||
-      (r.ticket.title ?? '').toLowerCase().includes(q) ||
-      r.ticket.description.toLowerCase().includes(q) ||
-      r.ticket.reporterName.toLowerCase().includes(q)
-    )
-  })
-})
-
+const {
+  records: filtered,
+  page,
+  pages,
+  total,
+  loading,
+  error,
+  refresh,
+} = usePage(
+  (page) =>
+    listRepairs(false, {
+      page,
+      size: 8,
+      keyword: query.value.trim(),
+      status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
+    }),
+  [query, statusFilter],
+)
 const selected = computed(
   () => filtered.value.find((r) => r.ticket.id === selectedId.value) ?? filtered.value[0] ?? null,
 )
-
-onMounted(async () => {
-  records.value = await listRepairTickets()
-  selectedId.value = records.value[0]?.ticket.id ?? null
-  loading.value = false
-})
-
-async function handleAction(action: 'confirm' | 'resolve' | 'close', id: string) {
-  const res = await repairActionDemo(action, id)
-  toast.demo(res.message)
-}
 </script>
 
 <template>
   <div class="split-page">
+    <HandlingDialog :action="action" :id="target" @close="action=''" @saved="refresh" />
     <section class="panel list-panel">
       <div class="toolbar">
         <div class="segmented" role="tablist" aria-label="按工单状态筛选">
@@ -85,7 +78,6 @@ async function handleAction(action: 'confirm' | 'resolve' | 'close', id: string)
             @click="statusFilter = t.key"
           >
             {{ t.label }}
-            <span class="segmented__count num">{{ countFor(t.key) }}</span>
           </button>
         </div>
 
@@ -97,7 +89,8 @@ async function handleAction(action: 'confirm' | 'resolve' | 'close', id: string)
         </div>
       </div>
 
-      <div v-if="loading" class="loading-box" aria-busy="true">
+      <div v-if="error" role="alert" class="panel__body">{{ error }} <button class="btn" @click="refresh">重试</button></div>
+      <div v-else-if="loading" class="loading-box" aria-busy="true">
         <div v-for="i in 5" :key="i" class="skeleton" style="height: 46px"></div>
       </div>
 
@@ -153,6 +146,7 @@ async function handleAction(action: 'confirm' | 'resolve' | 'close', id: string)
           </tbody>
         </table>
       </div>
+      <PageControls :page="page" :pages="pages" :total="total" @change="page=$event" />
     </section>
 
     <aside class="panel side-panel" aria-label="工单详情">
@@ -183,10 +177,9 @@ async function handleAction(action: 'confirm' | 'resolve' | 'close', id: string)
           >
             <TriangleExclamationPoint aria-hidden="true" />
             <div>
-              <strong>存在受影响的已有预约</strong>
-              <p>
-                涉及预约编号：<span class="mono">{{ selected.ticket.affectedReservationIds.join('、') }}</span>。维修期间须明确记录处置原因，不得静默删除预约记录。
-              </p>
+              <strong>本次维修影响 {{ selected.ticket.affectedReservationIds.length }} 条预约</strong>
+              <p>可在「预约审批」中按预约编号查询处理结果。</p>
+              <details><summary>查看预约编号</summary><ul><li v-for="id in selected.ticket.affectedReservationIds" :key="id" class="mono">{{ id }}</li></ul></details>
             </div>
           </div>
 
@@ -204,7 +197,7 @@ async function handleAction(action: 'confirm' | 'resolve' | 'close', id: string)
             <dt>提交时间</dt>
             <dd class="num">{{ selected.ticket.createdAt }}</dd>
             <dt>故障描述</dt>
-            <dd>{{ selected.ticket.description }}</dd>
+            <dd>{{ selected.ticket.description }}</dd><dd v-for="url in selected.ticket.attachments" :key="url"><a :href="url" target="_blank" rel="noopener"><img :src="url" width="96" alt="故障现场照片"></a></dd>
           </dl>
 
           <div v-if="selected.ticket.timeline?.length" class="tl-wrap">
@@ -226,25 +219,25 @@ async function handleAction(action: 'confirm' | 'resolve' | 'close', id: string)
               v-if="selected.ticket.status === 'OPEN'"
               type="button"
               class="btn btn--primary btn--block"
-              @click="handleAction('confirm', selected.ticket.id)"
+              @click="openAction('confirm', selected.ticket.id)"
             >
-              <Wrench aria-hidden="true" />确认故障并转入维修（演示）
+              <Wrench aria-hidden="true" />确认故障并转入维修
             </button>
             <button
               v-if="selected.ticket.status === 'IN_PROGRESS'"
               type="button"
               class="btn btn--primary btn--block"
-              @click="handleAction('resolve', selected.ticket.id)"
+              @click="openAction('resolve', selected.ticket.id)"
             >
-              <CircleCheck aria-hidden="true" />标记修复并恢复设备（演示）
+              <CircleCheck aria-hidden="true" />标记为已修复
             </button>
             <button
               v-if="selected.ticket.status === 'RESOLVED' || selected.ticket.status === 'OPEN'"
               type="button"
               class="btn btn--block"
-              @click="handleAction('close', selected.ticket.id)"
+              @click="openAction('close', selected.ticket.id)"
             >
-              <Archive aria-hidden="true" />关闭工单（演示）
+              <Archive aria-hidden="true" />关闭工单
             </button>
           </div>
         </div>

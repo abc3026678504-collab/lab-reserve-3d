@@ -31,6 +31,15 @@ export type DeviceModelKind =
   | 'SIGNAL_GENERATOR'
   | 'POWER_SUPPLY'
   | 'LOGIC_ANALYZER'
+  | 'MICROSCOPE'
+  | 'STEREOSCOPE'
+  | 'BALANCE'
+  | 'PH_METER'
+  | 'STIRRER'
+  | 'REFRACTOMETER'
+  | 'COLORIMETER'
+  | 'OPTICAL_BENCH'
+  | 'LUX_METER'
 
 export interface Laboratory {
   id: string
@@ -93,11 +102,13 @@ export interface Reservation {
   createdAt?: string
   /** 可选扩展：审批/拒绝说明 */
   reviewNote?: string
+  cancelReason?: string
 }
 
 export interface RepairTicket {
   id: string
   deviceId: string
+  attachments?: string[]
   reporterName: string
   description: string
   status: RepairStatus

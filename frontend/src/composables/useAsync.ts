@@ -1,3 +1,4 @@
+import {readableError} from '@/services/http'
 import { ref, shallowRef } from 'vue'
 
 /**
@@ -17,7 +18,7 @@ export function useAsync<T>(loader: () => Promise<T>) {
       const result = await loader()
       if (current === token) data.value = result
     } catch (e) {
-      if (current === token) error.value = e instanceof Error ? e.message : String(e)
+      if (current === token) error.value = readableError(e)
     } finally {
       if (current === token) loading.value = false
     }

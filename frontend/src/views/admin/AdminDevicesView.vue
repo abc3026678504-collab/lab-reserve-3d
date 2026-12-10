@@ -3,18 +3,26 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Boxes, MapPin, Search, SearchX, Wrench } from '@lucide/vue'
 import type { Device, DeviceStatus, Laboratory } from '@/types/domain'
-import { DEVICE_STATUS } from '@/constants/status'
-import { listDevices, listLaboratories } from '@/services'
+import { displayNote, DEVICE_STATUS } from '@/constants/status'
+import { listLaboratories } from '@/services'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { useToast } from '@/composables/useToast'
+import { api, params, type Page } from '@/services/http'
+import { usePage } from '@/composables/usePage'
+import PageControls from '@/components/common/PageControls.vue'
+import HandlingDialog from '@/components/common/HandlingDialog.vue'
+import DeviceDialog from '@/components/lab/DeviceDialog.vue'
 
 const router = useRouter()
-const toast = useToast()
+const action = ref(''),
+  target = ref(''),
+  edit = ref<null | '新增' | '编辑' | '删除'>(null)
+function openAction(next: string, id: string) {
+  action.value = next
+  target.value = id
+}
 
 const laboratories = ref<Laboratory[]>([])
-const devices = ref<Device[]>([])
-const loading = ref(true)
 
 const labFilter = ref<string>('ALL')
 const statusFilter = ref<'ALL' | DeviceStatus>('ALL')
@@ -23,44 +31,45 @@ const selectedId = ref<string | null>(null)
 
 const labMap = computed(() => new Map(laboratories.value.map((l) => [l.id, l])))
 
-const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  return devices.value.filter((d) => {
-    if (labFilter.value !== 'ALL' && d.laboratoryId !== labFilter.value) return false
-    if (statusFilter.value !== 'ALL' && d.status !== statusFilter.value) return false
-    if (!q) return true
-    return (
-      d.name.toLowerCase().includes(q) ||
-      d.code.toLowerCase().includes(q) ||
-      d.category.toLowerCase().includes(q) ||
-      d.model.toLowerCase().includes(q)
-    )
-  })
-})
-
+const {
+  records: filtered,
+  page,
+  pages,
+  total,
+  refresh,
+  loading,
+  error,
+} = usePage(
+  (n) =>
+    api<Page<Device>>(
+      '/admin/devices?' +
+        params({
+          page: n,
+          size: 8,
+          laboratoryId: labFilter.value === 'ALL' ? '' : labFilter.value,
+          status: statusFilter.value === 'ALL' ? '' : statusFilter.value,
+          keyword: query.value,
+        }),
+    ),
+  [labFilter, statusFilter, query],
+)
 const selected = computed(
   () => filtered.value.find((d) => d.id === selectedId.value) ?? filtered.value[0] ?? null,
 )
 
 onMounted(async () => {
-  const [labs, devs] = await Promise.all([listLaboratories(), listDevices()])
-  laboratories.value = labs
-  devices.value = devs
-  selectedId.value = devs[0]?.id ?? null
-  loading.value = false
+  laboratories.value = await listLaboratories()
 })
-
-function demoDeviceAction(label: string, dev: Device) {
-  toast.demo(`演示操作「${label}」（${dev.code}）：尚未连接后端，设备状态未发生变化。`)
-}
 </script>
 
 <template>
   <div class="split-page">
+    <DeviceDialog :mode="edit" :device="selected" :labs="laboratories" @close="edit=null" @saved="refresh"/>
+    <HandlingDialog :action="action" :id="target" @close="action=''" @saved="refresh"/>
     <section class="panel list-panel">
-      <div class="toolbar">
+      <div class="toolbar"><button class="btn btn--primary" @click="edit='新增'">新增设备</button>
         <select v-model="labFilter" class="select" style="width: 190px" aria-label="按实验室筛选">
-          <option value="ALL">全部实验室（{{ devices.length }}）</option>
+          <option value="ALL">全部实验室</option>
           <option v-for="l in laboratories" :key="l.id" :value="l.id">
             {{ l.name }} {{ l.room }}
           </option>
@@ -89,7 +98,8 @@ function demoDeviceAction(label: string, dev: Device) {
         </div>
       </div>
 
-      <div v-if="loading" class="loading-box" aria-busy="true">
+      <div v-if="error" class="panel__body" role="alert">{{ error }} <button class="btn" @click="refresh">重新加载设备</button></div>
+      <div v-else-if="loading" class="loading-box" aria-busy="true">
         <div v-for="i in 6" :key="i" class="skeleton" style="height: 44px"></div>
       </div>
 
@@ -112,7 +122,7 @@ function demoDeviceAction(label: string, dev: Device) {
               <th>名称与型号</th>
               <th>实验室</th>
               <th>类型</th>
-              <th>本体状态</th>
+              <th>设备状态</th>
             </tr>
           </thead>
           <tbody>
@@ -134,6 +144,7 @@ function demoDeviceAction(label: string, dev: Device) {
           </tbody>
         </table>
       </div>
+      <PageControls :page="page" :pages="pages" :total="total" @change="page=$event"/>
     </section>
 
     <aside class="panel side-panel" aria-label="设备档案详情">
@@ -160,7 +171,7 @@ function demoDeviceAction(label: string, dev: Device) {
 
           <div v-if="selected.statusNote" class="note-box" data-glass="card" v-glass-light>
             <strong>状态说明</strong>
-            <p>{{ selected.statusNote }}</p>
+            <p>{{ displayNote(selected.statusNote) }}</p>
           </div>
 
           <dl class="kv">
@@ -175,6 +186,9 @@ function demoDeviceAction(label: string, dev: Device) {
           </dl>
 
           <div class="side-actions">
+            <button class="btn" @click="edit='编辑'">编辑设备</button>
+            <button v-if="selected.status!=='DISABLED'" class="btn" @click="openAction('disable',selected.id)">停用设备</button>
+            <button class="btn btn--danger" @click="edit='删除'">删除设备</button>
             <button
               type="button"
               class="btn btn--primary btn--block"
@@ -186,10 +200,10 @@ function demoDeviceAction(label: string, dev: Device) {
             <button
               type="button"
               class="btn btn--block"
-              @click="demoDeviceAction(selected.status === 'AVAILABLE' ? '转入维护状态' : '恢复可用状态', selected)"
+              @click="openAction(selected.status === 'AVAILABLE' ? 'maintenance' : 'available', selected.id)"
             >
               <Wrench aria-hidden="true" />
-              {{ selected.status === 'AVAILABLE' ? '设为维护中（演示）' : '恢复可用（演示）' }}
+              {{ selected.status === 'AVAILABLE' ? '设为维护中' : '恢复可用' }}
             </button>
           </div>
         </div>

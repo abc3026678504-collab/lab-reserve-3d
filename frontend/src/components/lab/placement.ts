@@ -23,6 +23,15 @@ const sizes: Record<DeviceModelKind, [number, number]> = {
   SIGNAL_GENERATOR: [0.48, 0.4],
   POWER_SUPPLY: [0.4, 0.4],
   LOGIC_ANALYZER: [0.46, 0.4],
+  MICROSCOPE: [0.48, 0.45],
+  STEREOSCOPE: [0.48, 0.45],
+  BALANCE: [0.52, 0.44],
+  PH_METER: [0.56, 0.4],
+  STIRRER: [0.42, 0.42],
+  REFRACTOMETER: [0.4, 0.32],
+  COLORIMETER: [0.42, 0.38],
+  OPTICAL_BENCH: [1.5, 0.42],
+  LUX_METER: [0.4, 0.3],
 }
 export interface Piece {
   id: string

@@ -43,10 +43,13 @@ public class WorkflowRecords {
             "DATE_FORMAT(r.updated_at,'%Y-%m-%d %H:%i') updatedAt";
     private static String source(boolean ticket) {
         return (ticket ? " FROM repair_ticket r JOIN sys_user u ON u.id=r.reporter_id" :
-                " FROM reservation r JOIN sys_user u ON u.id=r.applicant_id") + " JOIN device d ON d.id=r.device_id";
+                " FROM reservation r JOIN sys_user u ON u.id=r.applicant_id JOIN time_slot s ON s.id=r.slot_id") +
+                " JOIN device d ON d.id=r.device_id JOIN laboratory l ON l.id=d.laboratory_id";
     }
     private static String projection(boolean ticket) {
-        return "SELECT " + (ticket ? TICKET : BOOKING) + ",DATE_FORMAT(r.created_at,'%Y-%m-%d %H:%i') createdAt";
+        return "SELECT " + (ticket ? TICKET : BOOKING + ",TIME_FORMAT(s.start_time,'%H:%i') startTime,TIME_FORMAT(s.end_time,'%H:%i') endTime") +
+                ",d.name deviceName,d.code deviceCode,d.laboratory_id laboratoryId,l.name laboratoryName,l.room laboratoryRoom," +
+                "d.deleted deviceDeleted,d.status deviceStatus,d.`stored` deviceStored,DATE_FORMAT(r.created_at,'%Y-%m-%d %H:%i') createdAt";
     }
     @Transactional(readOnly=true)
     public Page<Map<String,Object>> page(boolean ticket, String owner, Enum<?> status, Listing options) {
@@ -59,6 +62,10 @@ public class WorkflowRecords {
         if (status != null) {
             sql.append(" AND r.status=:status");
             args.addValue("status", status.name());
+        }
+        if (!ticket && options.getStatuses() != null && !options.getStatuses().isEmpty()) {
+            sql.append(" AND r.status IN (:states)");
+            args.addValue("states", options.getStatuses().stream().map(Enum::name).collect(java.util.stream.Collectors.toList()));
         }
         if (options.getKeyword() != null && !options.getKeyword().trim().isEmpty()) {
             sql.append(" AND LOCATE(:term,CONCAT_WS(' ',r.id,d.name,d.code,u.name,")

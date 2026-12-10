@@ -39,7 +39,7 @@ export interface StatusView {
 }
 
 export const DEVICE_STATUS: Record<DeviceStatus, StatusView> = {
-  AVAILABLE: { label: '正常', tone: 'teal', icon: CircleCheck, hint: '设备本体正常，可按时段预约' },
+  AVAILABLE: { label: '正常', tone: 'teal', icon: CircleCheck, hint: '设备运行正常，可选择空闲时段预约' },
   MAINTENANCE: { label: '维护中', tone: 'amber', icon: Wrench, hint: '已确认维修，暂停新预约' },
   DISABLED: { label: '已停用', tone: 'gray', icon: Ban, hint: '设备停用，不接受预约' },
 }
@@ -102,3 +102,11 @@ export const SCENE_LEGEND_ORDER: SceneStatus[] = [
   'MAINTENANCE',
   'DISABLED',
 ]
+
+/** 旧记录中的系统说明带有关联工单号，用户在工单页仍可查看完整编号。 */
+export function displayNote(note?: string) {
+  if (!note) return ''
+  if (/^维修工单 [\w-]+$/.test(note)) return '管理员已确认故障，设备正在维修。'
+  return note.replace(/^设备转入维修，工单 [\w-]+，管理员已(取消|拒绝)该预约$/,
+    '设备正在维修，管理员已$1这条预约。')
+}

@@ -34,6 +34,7 @@ public final class WorkflowRequests {
         @Size(max=500) private String note;
     }
     @Data public static class Listing {
+        private List<BookingStatus> statuses;
         @Min(1) private int page = 1;
         @Min(1) @Max(100) private int size = 10;
         @Size(max=120) private String keyword;
