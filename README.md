@@ -8,6 +8,23 @@
 
 初始台账有六间实验室、29 台设备。除智能制造 A201 和电子创新 B302，还包括生物显微 C203、基础化学 D204、食品检测 E105 和物理光学 F301。学生可切换三维与平面图，点击器材或外围标签查看用途、规格和可约时段。
 
+<a id="ai-start"></a>
+
+## 给 AI 编程助手的启动提示词
+
+在要运行项目的 Windows 电脑上，复制下面整段给能操作本机终端的编程助手。
+
+```text
+请在这台 Windows 电脑上实际启动 LabSpace 实验室设备预约与报修系统，最后把可操作的页面打开给我。
+仓库地址 https://github.com/abc3026678504-collab/lab-reserve-3d
+
+1. 首次使用就克隆仓库的 main 分支。如果本机已有项目，先查看 Git 状态。在干净的 main 分支上用 git pull --ff-only 更新；如有本地改动或分支分叉，将远端 main 克隆到另一个空目录。阅读根目录的 AGENTS.md 和 README.md。
+2. 检查 JDK 8、Node.js/npm 和 MySQL 8。让 JAVA_HOME 指向 JDK 8，在项目根目录用 backend\mvnw.cmd -v 确认 Java 1.8 和 Maven 3.8.8。优先使用仓库自带的 Maven Wrapper。
+3. 确认 MySQL 服务可连接，检查 lab_reserve_db。仅在首次建库或空库时，从项目根目录打开 MySQL 客户端，在同一连接依次执行 SOURCE backend/src/main/resources/db/schema.sql 和 SOURCE backend/src/main/resources/db/subject_labs.sql。schema.sql 会重建表，已有业务数据时请保留；需要补齐学科实验室时，先 USE lab_reserve_db，再单独执行 subject_labs.sql。
+4. 在根目录执行 npm.cmd --prefix frontend ci。用 VS Code 打开项目根目录，选择“一键启动前后端”，按 F5，让我在密码框输入本机 MySQL 密码。如果使用终端，就通过本机安全输入为后端进程设置 DB_PASSWORD，在 backend 运行 .\mvnw.cmd spring-boot:run，在另一个终端的 frontend 运行 npm.cmd run dev。数据库密码仅用于本机进程。
+5. 等后端输出 Started LabReserveApplication，打开 Vite 终端显示的实际地址。用鼠标点击“填入学生演示账号”和“登录”，确认能看到实验室和设备；再退出并用管理员演示账号登录，确认工作台有数据。保留服务运行，告诉我实际访问地址，以及怎样停止服务。
+```
+
 ## 开始工作
 
 1. 所有开发工具首先阅读根目录 `AGENTS.md`。
