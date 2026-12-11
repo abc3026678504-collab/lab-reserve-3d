@@ -65,7 +65,10 @@ async function submit() {
 <template>
   <main class="entry">
     <div class="spread">
-      <span class="flow-rim spread-rim" aria-hidden="true" />
+      <span class="spread-light" aria-hidden="true">
+        <span class="spread-halo"><span class="flow-rim" /></span>
+        <span class="flow-rim" />
+      </span>
       <LoginConfetti v-if="signedIn" :duration-ms="confettiDurationMs" />
       <section class="intro">
         <header class="wordmark"><BrandMark :size="30" />LabSpace</header>
@@ -121,36 +124,30 @@ async function submit() {
   border-radius: 26px;
   box-shadow: 0 0 9px #999bd24d, 0 26px 62px -28px #30395a52, 0 3px 9px #4a4c6a18;
 }
-/* A continuous highlight around the panel, with reflected light underneath. */
-.spread-rim {
-  --rim-inset: -1px;
-  --rim-width: 2px;
-  --rim-period: 12s;
-  --rim-gradient: conic-gradient(from -65deg, #9488da, #bdc9ff 15%, #80b5d8 26%,
-    #c9e7f2 38%, #baa6df 49%, #e8ae96 64%, #f1d7b3 74%, #a5a5de 88%, #9488da);
-}
-.spread::before {
-  content: '';
+.spread-light {
   position: absolute;
-  pointer-events: none;
   z-index: -1;
-  inset: auto 5% -16px;
-  height: 19px;
-  border-radius: 50%;
-  background: linear-gradient(100deg, transparent, #8e87df 18%, #79a5d6 35%,
-    #f1c488 53%, #8786bf 71%, #7fafe7 85%, transparent) 35% 50% / 190% 100%;
-  opacity: .65;
-  filter: blur(13px);
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  --rim-width: 3px;
+  --rim-period: 12s;
+  --rim-gradient: conic-gradient(from -65deg, #7668cb, #aaa4f1 12%, #a1eaf5 17%,
+    #46afce 23%, #7493d3 34%, #8971c9 49%, #c290bd 58%, #e79575 64%,
+    #ffe4ac 69%, #e9ae73 74%, #9183db 89%, #7668cb);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .spread::before { animation: spread-light 7s ease-in-out infinite alternate; }
-}
-@keyframes spread-light {
-  from { background-position: 0% 50%; }
-  to { background-position: 100% 50%; }
+/* Blur the already masked ring so the halo follows its colors around every corner. */
+.spread-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+  --rim-width: 13px;
+  filter: blur(8px);
+  opacity: .9;
+  translate: 0 3px;
 }
 @media (forced-colors: active) {
-  .spread::before { display: none; }
+  .spread-light { display: none; }
 }
 .intro {
   align-self: center;
