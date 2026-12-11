@@ -100,6 +100,16 @@ class WorkflowIntegrationIT {
             assertEquals("IN_USE",state(time));
         }
     }
+
+    @Test void earlyCheckInImmediatelyAppearsOnDashboard() {
+        String time = "09:55:00.800";
+        DashboardService current = new DashboardService(jdbc, at(time), records);
+        fixture("early-checkin", "slot-2", "APPROVED");
+        int before = current.summary().getInUseNow();
+        bookings(time).studentAction("early-checkin", STUDENT, true);
+        assertEquals(before + 1, current.summary().getInUseNow());
+    }
+
     @Test void maintenanceReplaysSafelyAndPreservesHistory() {
         fixture("pending","slot-2","PENDING");
         fixture("approved","slot-2","APPROVED");

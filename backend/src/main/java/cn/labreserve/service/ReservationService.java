@@ -100,7 +100,8 @@ public class ReservationService {
                     now.isAfter(time.start.plusMinutes(policy.getLateCheckInMinutes())) || !now.isBefore(time.end)) {
                 throw conflict("当前不在签到时间窗内");
             }
-            jdbc.update("UPDATE reservation SET status='IN_USE',checked_in_at=? WHERE id=?",now,id);
+            // checked_in_at stores whole seconds. MySQL would round a fractional value into the future.
+            jdbc.update("UPDATE reservation SET status='IN_USE',checked_in_at=? WHERE id=?",now.withNano(0),id);
         } else {
             if (!"PENDING".equals(row.get("status"))) {
                 requireStatus(row,"APPROVED");
