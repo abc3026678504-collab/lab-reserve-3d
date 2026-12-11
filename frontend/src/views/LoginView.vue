@@ -3,10 +3,12 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import StudioModelCard from '@/components/lab/StudioModelCard.vue'
 import BrandMark from '@/components/common/BrandMark.vue'
-import { captureSubmitClick, feedbackPoint, useToast } from '@/composables/useToast'
+import LoginConfetti from '@/components/common/LoginConfetti.vue'
+import { useToast } from '@/composables/useToast'
 import { readableError } from '@/services/http'
 import { login } from '@/services/authService'
 const route = useRoute()
+const confettiDurationMs = 1600
 const router = useRouter(),
   username = ref(''),
   password = ref(''),
@@ -24,8 +26,7 @@ function fill(name: string) {
   password.value = '123456'
   error.value = ''
 }
-async function submit(event: SubmitEvent) {
-  const origin = feedbackPoint(event)
+async function submit() {
   if (busy.value) return
   if (!username.value.trim()) {
     error.value = '请输入用户名。'
@@ -46,10 +47,9 @@ async function submit(event: SubmitEvent) {
         destination,
       )
     signedIn.value = true
-    useToast().show({ kind: 'success', title: '登录成功', origin })
-    // Let the first spray appear over the button while the login page is still visible.
-    if (origin && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 390))
+    useToast().show({ kind: 'success', title: '登录成功' })
+    if (!document.hidden && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, confettiDurationMs))
     }
     if (router.currentRoute.value.path === '/login') {
       await router.replace(local ? destination : user.role === 'ADMIN' ? '/admin' : '/lab')
@@ -66,10 +66,11 @@ async function submit(event: SubmitEvent) {
   <main class="entry">
     <div class="spread">
       <span class="flow-rim spread-rim" aria-hidden="true" />
+      <LoginConfetti v-if="signedIn" :duration-ms="confettiDurationMs" />
       <section class="intro">
         <header class="wordmark"><BrandMark :size="30" />LabSpace</header>
         <h1>实验室设备<br />预约与报修</h1>
-        <form v-spring-list class="login-form" novalidate @input="error = ''" @click.capture="captureSubmitClick" @submit.prevent="submit">
+        <form v-spring-list class="login-form" novalidate @input="error = ''" @submit.prevent="submit">
           <label>
             用户名
             <input class="input" v-model="username" required autocomplete="username" />
