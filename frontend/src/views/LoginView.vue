@@ -109,12 +109,13 @@ async function submit() {
   background: radial-gradient(ellipse at 22% 16%, #fff8ed 0%, transparent 62%), #e5e6ee;
 }
 .spread {
+  --spread-padding: 8px;
   position: relative;
   isolation: isolate;
   width: min(100%, 1184px);
   display: grid;
   grid-template-columns: minmax(340px, .78fr) minmax(0, 1.22fr);
-  padding: 8px;
+  padding: var(--spread-padding);
   background: #fffdf8;
   border: 1px solid #b4b9cb;
   border-radius: 26px;
